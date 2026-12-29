@@ -822,16 +822,17 @@ function joinRoom(roomId, clientId, userName, password, ownerKey, authToken) {
     saveRoomsMap_(roomsMap);
   }
 
-  // Enforce creator approval on all rooms for non-host members
-  if (!isHost && !isMemberApproved_(cache, room, cid)) {
-    upsertPendingRequest_(cache, room, cid, name, 'pending', now);
+  // Enforce creator approval on all rooms for non-host members (first time only — remembered permanently)
+  const alreadyApproved = isMemberPermanentlyApproved_(roomObj, cid, oKey, authedUsername) || isMemberApproved_(cache, room, cid);
+  if (!isHost && !alreadyApproved) {
+    upsertPendingRequest_(cache, room, cid, name, 'pending', now, authedUsername, oKey ? hashHostKey_(oKey) : '');
     return {
       ok: true,
       pendingApproval: true,
       roomId: room,
       roomName: roomObj.name,
       hasPassword: !!roomObj.hasPassword,
-      message: 'ส่งคำขอเข้าห้องแล้ว กรุณารอผู้สร้างห้องอนุมัติ...'
+      message: 'ส่งคำขอเข้าห้องแล้ว กรุณารอผู้สร้างห้องอนุมัติ (อนุมัติเพียงครั้งแรกครั้งเดียว)...'
     };
   }
 
@@ -927,8 +928,20 @@ function approveMember(payload) {
   if (lock.tryLock(3000)) {
     try {
       const map = getPendingMap_(cache, room);
+      const pendingEntry = map[targetId];
       if (approve) {
         markMemberApproved_(cache, room, targetId);
+        // Save permanent approval in PropertiesService so member never needs approval again for this room
+        const freshRooms = getRoomsMap_();
+        const freshRoom = freshRooms[room];
+        if (freshRoom) {
+          if (!freshRoom.approvedUsers || typeof freshRoom.approvedUsers !== 'object') freshRoom.approvedUsers = {};
+          if (!freshRoom.approvedOwners || typeof freshRoom.approvedOwners !== 'object') freshRoom.approvedOwners = {};
+          const uKey = normalizeUsername_((pendingEntry && (pendingEntry.username || pendingEntry.name)) || '');
+          if (uKey) freshRoom.approvedUsers[uKey] = Date.now();
+          if (pendingEntry && pendingEntry.ownerKeyHash) freshRoom.approvedOwners[pendingEntry.ownerKeyHash] = Date.now();
+          saveRoomsMap_(freshRooms);
+        }
         if (map[targetId]) delete map[targetId];
       } else {
         if (map[targetId]) {
@@ -1318,17 +1331,36 @@ function getPendingMap_(cache, room) {
   try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
 }
 
-function upsertPendingRequest_(cache, room, cid, name, status, now) {
+function upsertPendingRequest_(cache, room, cid, name, status, now, username, ownerKeyHash) {
   const lock = LockService.getScriptLock();
   if (lock.tryLock(2500)) {
     try {
       const map = getPendingMap_(cache, room);
-      map[cid] = { id: cid, name: name, status: status, requestedAt: now };
+      map[cid] = {
+        id: cid,
+        name: name,
+        username: username || '',
+        ownerKeyHash: ownerKeyHash || '',
+        status: status,
+        requestedAt: now
+      };
       cache.put(keyPending_(room), JSON.stringify(map), PENDING_TTL_SEC);
     } finally {
       lock.releaseLock();
     }
   }
+}
+
+function isMemberPermanentlyApproved_(roomObj, cid, ownerKey, authedUsername) {
+  if (!roomObj) return false;
+  const uKey = normalizeUsername_(authedUsername);
+  if (uKey && roomObj.approvedUsers && roomObj.approvedUsers[uKey]) {
+    return true;
+  }
+  if (ownerKey && roomObj.approvedOwners && roomObj.approvedOwners[hashHostKey_(ownerKey)]) {
+    return true;
+  }
+  return false;
 }
 
 function parsePendingListFromRaw_(raw) {
