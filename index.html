@@ -781,6 +781,140 @@
       background: rgba(239, 68, 68, 0.12);
       cursor: pointer;
     }
+
+    /* Master Admin Dashboard UX/UI */
+    .lobby-nav {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .lobby-nav-btn {
+      border: 1px solid var(--border);
+      background: rgba(19, 28, 49, 0.9);
+      color: var(--muted);
+      border-radius: 13px;
+      padding: 11px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .lobby-nav-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(37, 99, 235, 0.25));
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .badge-count {
+      background: var(--red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    .admin-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .admin-item {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .admin-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .admin-item-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .admin-item-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .admin-item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill-pending {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+    }
+
+    .pill-approved {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .btn-mini {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-mini.green {
+      background: #16a34a;
+      border-color: #16a34a;
+      color: #fff;
+    }
+
+    .btn-mini.amber {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fde68a;
+    }
+
+    .btn-mini.red {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 18px 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -899,7 +1033,38 @@
         </div>
       </div>
 
-      <div class="card" style="margin-top: 10px;">
+      <!-- Master Navigation Bar (Visible only to Master) -->
+      <div id="masterNavBar" class="lobby-nav hidden">
+        <button id="navRoomsBtn" type="button" class="lobby-nav-btn active">🎙️ ห้องสนทนา</button>
+        <button id="navAdminBtn" type="button" class="lobby-nav-btn">
+          <span>👑 จัดการ User &amp; กลุ่ม</span>
+          <span id="pendingUsersBadge" class="badge-count hidden">0</span>
+        </button>
+      </div>
+
+      <!-- MASTER ADMIN DASHBOARD (Approve Users, Manage Users, Manage Groups) -->
+      <div id="masterPanel" class="card hidden" style="margin-top: 10px;">
+        <div class="form-stack">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <div style="font-size:15px; font-weight:800;">👑 ศูนย์จัดการสิทธิ์ (Master)</div>
+            <button id="refreshAdminBtn" type="button" class="btn-ghost">🔄 รีเฟรช</button>
+          </div>
+
+          <div id="adminAlert" class="alert-box hidden"></div>
+
+          <div class="auth-tabs">
+            <button id="adminTabPendingBtn" type="button" class="auth-tab active">รออนุมัติ (0)</button>
+            <button id="adminTabUsersBtn" type="button" class="auth-tab">ผู้ใช้ทั้งหมด (0)</button>
+            <button id="adminTabRoomsBtn" type="button" class="auth-tab">กลุ่มทั้งหมด (0)</button>
+          </div>
+
+          <div id="adminPendingList" class="admin-list"></div>
+          <div id="adminUsersList" class="admin-list hidden"></div>
+          <div id="adminRoomsList" class="admin-list hidden"></div>
+        </div>
+      </div>
+
+      <div id="lobbyRoomsCard" class="card" style="margin-top: 10px;">
         <div class="form-stack">
           <div id="loginAlert" class="alert-box hidden"></div>
 
@@ -1244,6 +1409,23 @@
       const accountLogoutBtn = document.getElementById('accountLogoutBtn');
       const deleteSelectedRoomBtn = document.getElementById('deleteSelectedRoomBtn');
       const deleteCurrentRoomBtn = document.getElementById('deleteCurrentRoomBtn');
+      const masterNavBar = document.getElementById('masterNavBar');
+      const navRoomsBtn = document.getElementById('navRoomsBtn');
+      const navAdminBtn = document.getElementById('navAdminBtn');
+      const pendingUsersBadge = document.getElementById('pendingUsersBadge');
+      const masterPanel = document.getElementById('masterPanel');
+      const lobbyRoomsCard = document.getElementById('lobbyRoomsCard');
+      const refreshAdminBtn = document.getElementById('refreshAdminBtn');
+      const adminAlert = document.getElementById('adminAlert');
+      const adminTabPendingBtn = document.getElementById('adminTabPendingBtn');
+      const adminTabUsersBtn = document.getElementById('adminTabUsersBtn');
+      const adminTabRoomsBtn = document.getElementById('adminTabRoomsBtn');
+      const adminPendingList = document.getElementById('adminPendingList');
+      const adminUsersList = document.getElementById('adminUsersList');
+      const adminRoomsList = document.getElementById('adminRoomsList');
+
+      let adminUsersCache = [];
+      let currentAdminTab = 'pending';
 
       const loginView = document.getElementById('loginView');
       const waitingView = document.getElementById('waitingView');
@@ -1387,10 +1569,272 @@
         accountEmailDisplay.textContent = currentUser && currentUser.email ? currentUser.email : '';
         accountRoleBadge.classList.toggle('hidden', !isMasterUser());
         deleteSelectedRoomBtn.classList.toggle('hidden', !isMasterUser());
+        masterNavBar.classList.toggle('hidden', !isMasterUser());
+        switchLobbySection('rooms');
 
         loginNameInput.value = currentUser ? currentUser.username : userName;
         switchLoginMode('join');
         loadRoomList();
+        if (isMasterUser()) {
+          loadMasterAdminData();
+        }
+      }
+
+      function showAdminAlert(msg, isSuccess) {
+        if (!msg) {
+          adminAlert.classList.add('hidden');
+          adminAlert.textContent = '';
+          return;
+        }
+        adminAlert.className = 'alert-box' + (isSuccess ? ' success' : '');
+        adminAlert.textContent = msg;
+      }
+
+      function switchLobbySection(sec) {
+        const showAdmin = (sec === 'admin' && isMasterUser());
+        navRoomsBtn.classList.toggle('active', !showAdmin);
+        navAdminBtn.classList.toggle('active', showAdmin);
+        lobbyRoomsCard.classList.toggle('hidden', showAdmin);
+        masterPanel.classList.toggle('hidden', !showAdmin);
+        if (showAdmin) {
+          loadMasterAdminData();
+        }
+      }
+
+      function switchAdminTab(tab) {
+        currentAdminTab = tab;
+        adminTabPendingBtn.classList.toggle('active', tab === 'pending');
+        adminTabUsersBtn.classList.toggle('active', tab === 'users');
+        adminTabRoomsBtn.classList.toggle('active', tab === 'rooms');
+        adminPendingList.classList.toggle('hidden', tab !== 'pending');
+        adminUsersList.classList.toggle('hidden', tab !== 'users');
+        adminRoomsList.classList.toggle('hidden', tab !== 'rooms');
+      }
+
+      async function loadMasterAdminData() {
+        if (!isMasterUser()) return;
+        refreshAdminBtn.disabled = true;
+        refreshAdminBtn.textContent = '⏳...';
+        try {
+          const [uRes, rRes] = await Promise.all([
+            gasPost({ action: 'listUsers', username: currentUser.username, authToken: authToken }),
+            gasGet({ action: 'rooms' })
+          ]);
+          if (uRes && uRes.ok && Array.isArray(uRes.users)) {
+            adminUsersCache = uRes.users;
+          }
+          if (rRes && rRes.ok && Array.isArray(rRes.rooms)) {
+            availableRooms = rRes.rooms;
+          }
+          renderMasterAdminLists();
+        } catch (err) {
+          showAdminAlert('โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่');
+        } finally {
+          refreshAdminBtn.disabled = false;
+          refreshAdminBtn.textContent = '🔄 รีเฟรช';
+        }
+      }
+
+      function renderMasterAdminLists() {
+        const pendingUsers = adminUsersCache.filter(function (u) { return u.status !== 'approved'; });
+        adminTabPendingBtn.textContent = 'รออนุมัติ (' + pendingUsers.length + ')';
+        adminTabUsersBtn.textContent = 'ผู้ใช้ (' + adminUsersCache.length + ')';
+        adminTabRoomsBtn.textContent = 'กลุ่ม (' + availableRooms.length + ')';
+
+        if (pendingUsers.length > 0) {
+          pendingUsersBadge.textContent = String(pendingUsers.length);
+          pendingUsersBadge.classList.remove('hidden');
+        } else {
+          pendingUsersBadge.classList.add('hidden');
+        }
+
+        // 1. Pending Users
+        adminPendingList.innerHTML = '';
+        if (pendingUsers.length === 0) {
+          adminPendingList.innerHTML = '<div class="empty-state">✅ ไม่มีผู้สมัครรออนุมัติในขณะนี้</div>';
+        } else {
+          pendingUsers.forEach(function (u) {
+            const card = document.createElement('div');
+            card.className = 'admin-item';
+            card.innerHTML =
+              '<div class="admin-item-top">' +
+                '<div><div class="admin-item-title">👤 ' + escapeHtml(u.username) + '</div>' +
+                '<div class="admin-item-sub">📧 ' + escapeHtml(u.email) + '</div></div>' +
+                '<span class="pill-pending">⏳ รออนุมัติ</span>' +
+              '</div>';
+            const acts = document.createElement('div');
+            acts.className = 'admin-item-actions';
+
+            const btnUser = document.createElement('button');
+            btnUser.type = 'button';
+            btnUser.className = 'btn-mini green';
+            btnUser.textContent = '✅ อนุมัติเป็น User';
+            btnUser.addEventListener('click', function () { masterApproveUser(u.username, true, 'User'); });
+
+            const btnMaster = document.createElement('button');
+            btnMaster.type = 'button';
+            btnMaster.className = 'btn-mini amber';
+            btnMaster.textContent = '👑 อนุมัติเป็น Master';
+            btnMaster.addEventListener('click', function () { masterApproveUser(u.username, true, 'Master'); });
+
+            const btnReject = document.createElement('button');
+            btnReject.type = 'button';
+            btnReject.className = 'btn-mini red';
+            btnReject.textContent = '❌ ปฏิเสธ';
+            btnReject.addEventListener('click', function () { masterApproveUser(u.username, false, 'User'); });
+
+            acts.appendChild(btnUser);
+            acts.appendChild(btnMaster);
+            acts.appendChild(btnReject);
+            card.appendChild(acts);
+            adminPendingList.appendChild(card);
+          });
+        }
+
+        // 2. All Users
+        adminUsersList.innerHTML = '';
+        if (adminUsersCache.length === 0) {
+          adminUsersList.innerHTML = '<div class="empty-state">ยังไม่มีผู้ใช้ในระบบ</div>';
+        } else {
+          adminUsersCache.forEach(function (u) {
+            const isSelf = currentUser && u.username.toLowerCase() === currentUser.username.toLowerCase();
+            const isM = String(u.role).toLowerCase() === 'master';
+            const card = document.createElement('div');
+            card.className = 'admin-item';
+            card.innerHTML =
+              '<div class="admin-item-top">' +
+                '<div><div class="admin-item-title">' + (isM ? '👑 ' : '👤 ') + escapeHtml(u.username) + (isSelf ? ' (คุณ)' : '') + '</div>' +
+                '<div class="admin-item-sub">📧 ' + escapeHtml(u.email) + ' • สิทธิ์: <b>' + escapeHtml(u.role) + '</b></div></div>' +
+                '<span class="' + (u.status === 'approved' ? 'pill-approved' : 'pill-pending') + '">' + (u.status === 'approved' ? 'ใช้งานได้' : 'รออนุมัติ') + '</span>' +
+              '</div>';
+
+            if (!isSelf) {
+              const acts = document.createElement('div');
+              acts.className = 'admin-item-actions';
+
+              const toggleRoleBtn = document.createElement('button');
+              toggleRoleBtn.type = 'button';
+              toggleRoleBtn.className = 'btn-mini amber';
+              toggleRoleBtn.textContent = isM ? 'เปลี่ยนเป็น User' : '👑 ตั้งเป็น Master';
+              toggleRoleBtn.addEventListener('click', function () {
+                masterChangeRole(u.username, isM ? 'User' : 'Master');
+              });
+
+              const delBtn = document.createElement('button');
+              delBtn.type = 'button';
+              delBtn.className = 'btn-mini red';
+              delBtn.textContent = '🗑️ ลบ User';
+              delBtn.addEventListener('click', function () { masterDeleteUser(u.username); });
+
+              acts.appendChild(toggleRoleBtn);
+              acts.appendChild(delBtn);
+              card.appendChild(acts);
+            }
+            adminUsersList.appendChild(card);
+          });
+        }
+
+        // 3. All Rooms
+        adminRoomsList.innerHTML = '';
+        if (availableRooms.length === 0) {
+          adminRoomsList.innerHTML = '<div class="empty-state">ยังไม่มีกลุ่มสนทนาในระบบ</div>';
+        } else {
+          availableRooms.forEach(function (r) {
+            const card = document.createElement('div');
+            card.className = 'admin-item';
+            card.innerHTML =
+              '<div class="admin-item-top">' +
+                '<div><div class="admin-item-title">' + (r.hasPassword ? '🔒 ' : '🛡️ ') + escapeHtml(r.name) + '</div>' +
+                '<div class="admin-item-sub">สร้างโดย: ' + escapeHtml(r.createdBy || '-') + ' • ออนไลน์ ' + (r.onlineCount || 0) + ' คน</div></div>' +
+              '</div>';
+            const acts = document.createElement('div');
+            acts.className = 'admin-item-actions';
+            const delRoomBtn = document.createElement('button');
+            delRoomBtn.type = 'button';
+            delRoomBtn.className = 'btn-mini red';
+            delRoomBtn.textContent = '🗑️ ลบกลุ่มนี้';
+            delRoomBtn.addEventListener('click', async function () {
+              await handleDeleteRoom(r.id, r.name);
+              loadMasterAdminData();
+            });
+            acts.appendChild(delRoomBtn);
+            card.appendChild(acts);
+            adminRoomsList.appendChild(card);
+          });
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+
+      async function masterApproveUser(targetUsername, approve, role) {
+        showAdminAlert('');
+        try {
+          const res = await gasPost({
+            action: 'approveUser',
+            username: currentUser.username,
+            authToken: authToken,
+            targetUsername: targetUsername,
+            approve: approve,
+            role: role
+          });
+          if (!res || !res.ok) {
+            showAdminAlert((res && res.error) ? res.error : 'ดำเนินการไม่สำเร็จ');
+            return;
+          }
+          adminUsersCache = res.users || [];
+          renderMasterAdminLists();
+          showAdminAlert(approve ? ('✅ อนุมัติ ' + targetUsername + ' (' + role + ') แล้ว') : ('❌ ปฏิเสธคำขอของ ' + targetUsername + ' แล้ว'), true);
+        } catch (err) {
+          showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+      }
+
+      async function masterChangeRole(targetUsername, newRole) {
+        showAdminAlert('');
+        try {
+          const res = await gasPost({
+            action: 'updateUserRole',
+            username: currentUser.username,
+            authToken: authToken,
+            targetUsername: targetUsername,
+            newRole: newRole
+          });
+          if (!res || !res.ok) {
+            showAdminAlert((res && res.error) ? res.error : 'เปลี่ยนสิทธิ์ไม่สำเร็จ');
+            return;
+          }
+          adminUsersCache = res.users || [];
+          renderMasterAdminLists();
+          showAdminAlert('✅ เปลี่ยนสิทธิ์ ' + targetUsername + ' เป็น ' + newRole + ' แล้ว', true);
+        } catch (err) {
+          showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+      }
+
+      async function masterDeleteUser(targetUsername) {
+        if (!confirm('ยืนยันการลบผู้ใช้ "' + targetUsername + '" ออกจากระบบหรือไม่?')) return;
+        showAdminAlert('');
+        try {
+          const res = await gasPost({
+            action: 'deleteUser',
+            username: currentUser.username,
+            authToken: authToken,
+            targetUsername: targetUsername
+          });
+          if (!res || !res.ok) {
+            showAdminAlert((res && res.error) ? res.error : 'ลบผู้ใช้ไม่สำเร็จ');
+            return;
+          }
+          adminUsersCache = res.users || [];
+          renderMasterAdminLists();
+          showAdminAlert('✅ ลบผู้ใช้ ' + targetUsername + ' เรียบร้อยแล้ว', true);
+        } catch (err) {
+          showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
       }
 
       async function handleAccountLogin() {
@@ -1489,6 +1933,11 @@
           regPassInput.value = '';
           regPassConfirmInput.value = '';
           regPinInput.value = '';
+          if (res.pendingMasterApproval) {
+            switchAuthTab('login');
+            showAuthAlert('✅ ' + (res.message || 'ยืนยัน PIN สำเร็จ! กำลังรอ Master อนุมัติบัญชีของคุณ'), true);
+            return;
+          }
           saveAuthSession(res.user, res.authToken);
           enterRoomLobby();
         } catch (err) {
@@ -1965,7 +2414,7 @@
 
         currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : (joinRes.requireApproval ? '🛡️ ' : '🌐 ')) + roomName;
         currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  👑 ผู้สร้างห้อง' : '') + (isMasterUser() ? '  [Master]' : '');
-        deleteCurrentRoomBtn.classList.toggle('hidden', !(isMasterUser() || isHost));
+        deleteCurrentRoomBtn.classList.toggle('hidden', !isMasterUser());
         roomBadge.textContent = 'Room: ' + roomName;
         logList.innerHTML = '';
 
@@ -3095,6 +3544,13 @@
       deleteCurrentRoomBtn.addEventListener('click', function () {
         handleDeleteRoom(roomId, roomName);
       });
+
+      navRoomsBtn.addEventListener('click', function () { switchLobbySection('rooms'); });
+      navAdminBtn.addEventListener('click', function () { switchLobbySection('admin'); });
+      refreshAdminBtn.addEventListener('click', loadMasterAdminData);
+      adminTabPendingBtn.addEventListener('click', function () { switchAdminTab('pending'); });
+      adminTabUsersBtn.addEventListener('click', function () { switchAdminTab('users'); });
+      adminTabRoomsBtn.addEventListener('click', function () { switchAdminTab('rooms'); });
 
       refreshRoomsBtn.addEventListener('click', function () { loadRoomList(); });
       roomSelect.addEventListener('change', updatePasswordPlaceholder);

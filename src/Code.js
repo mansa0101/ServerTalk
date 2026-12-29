@@ -20,7 +20,7 @@ const MAX_CHUNK_B64_LEN = 95000;
 
 const PROP_ROOMS_KEY = 'SERVTALK_ROOMS_V1';
 const PROP_SECRET_KEY = 'SERVTALK_SERVER_SECRET';
-const PROP_SHEET_ID_KEY = 'SERVTALK_USER_SHEET_ID';
+const USER_SPREADSHEET_ID = '1-rHHqXIEjYozAptXCrbaywLpiMnrGmZy6S_A0vStfkQ';
 const USERS_SHEET_NAME = 'Users';
 
 /**
@@ -85,6 +85,16 @@ function handleApiAction_(action, data) {
       case 'confirmResetPassword':
         return confirmResetPassword(data);
 
+      // Master Admin (User & Group Management)
+      case 'listUsers':
+        return listUsersAdmin(data);
+      case 'approveUser':
+        return approveUserAccount(data);
+      case 'updateUserRole':
+        return updateUserRole(data);
+      case 'deleteUser':
+        return deleteUserAccount(data);
+
       // Room Management
       case 'rooms':
         return listRooms();
@@ -144,32 +154,20 @@ function jsonResponse_(obj) {
 /* ==================== User Auth (Google Sheets + 6-Digit Email PIN) ==================== */
 
 function getUsersSheet_() {
-  const props = PropertiesService.getScriptProperties();
-  let ssId = props.getProperty(PROP_SHEET_ID_KEY);
-  let ss = null;
-
-  if (ssId) {
-    try {
-      ss = SpreadsheetApp.openById(ssId);
-    } catch (e) {
-      ss = null;
+  const ss = SpreadsheetApp.openById(USER_SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(USERS_SHEET_NAME);
+  if (!sheet) {
+    const first = ss.getSheets()[0];
+    if (first && first.getLastRow() === 0) {
+      first.setName(USERS_SHEET_NAME);
+      sheet = first;
+    } else {
+      sheet = ss.insertSheet(USERS_SHEET_NAME);
     }
   }
 
-  if (!ss) {
-    ss = SpreadsheetApp.create('ServTalk_Users_DB');
-    ssId = ss.getId();
-    props.setProperty(PROP_SHEET_ID_KEY, ssId);
-  }
-
-  let sheet = ss.getSheetByName(USERS_SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.getSheets()[0];
-    sheet.setName(USERS_SHEET_NAME);
-  }
-
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['username', 'email', 'passwordHash', 'salt', 'role', 'verified', 'createdAt', 'updatedAt']);
+    sheet.appendRow(['username', 'email', 'passwordHash', 'salt', 'role', 'status', 'createdAt', 'updatedAt']);
     sheet.setFrozenRows(1);
   }
   return sheet;
@@ -185,6 +183,8 @@ function findUserRow_(sheet, username) {
   for (let i = 0; i < values.length; i++) {
     const rowUser = normalizeUsername_(values[i][0]);
     if (rowUser === target) {
+      const rawStatus = String(values[i][5] || '').trim().toLowerCase();
+      const status = (rawStatus === 'true' || rawStatus === 'approved') ? 'approved' : (rawStatus || 'pending');
       return {
         rowIndex: i + 2,
         username: String(values[i][0]).trim(),
@@ -192,7 +192,8 @@ function findUserRow_(sheet, username) {
         passwordHash: String(values[i][2]).trim(),
         salt: String(values[i][3]).trim(),
         role: String(values[i][4] || 'User').trim(),
-        verified: values[i][5] === true || String(values[i][5]).toUpperCase() === 'TRUE'
+        status: status,
+        createdAt: String(values[i][6] || '')
       };
     }
   }
@@ -309,8 +310,10 @@ function confirmRegister(payload) {
       return { ok: false, error: 'ชื่อผู้ใช้นี้ถูกสมัครไปแล้ว' };
     }
 
-    // Set role to 'Master' (can be adjusted anytime in Google Sheet Users tab)
-    const role = 'Master';
+    // First user in the entire system becomes approved Master; all subsequent users wait for Master approval
+    const isFirstUser = (sheet.getLastRow() < 2);
+    const role = isFirstUser ? 'Master' : 'User';
+    const status = isFirstUser ? 'approved' : 'pending';
     const nowIso = new Date().toISOString();
     sheet.appendRow([
       pending.username,
@@ -318,23 +321,32 @@ function confirmRegister(payload) {
       pending.passwordHash,
       pending.salt,
       role,
-      true,
+      status,
       nowIso,
       nowIso
     ]);
 
     cache.remove(key);
 
+    if (status !== 'approved') {
+      return {
+        ok: true,
+        pendingMasterApproval: true,
+        message: 'ยืนยัน PIN สำเร็จแล้ว! บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติก่อนเข้าใช้งาน'
+      };
+    }
+
     const authToken = makeUserAuthToken_(pending.username, pending.passwordHash);
     return {
       ok: true,
+      pendingMasterApproval: false,
       user: {
         username: pending.username,
         email: pending.email,
-        role: role
+        role: role,
+        status: status
       },
-      authToken: authToken,
-      sheetUrl: sheet.getParent().getUrl()
+      authToken: authToken
     };
   } finally {
     lock.releaseLock();
@@ -362,6 +374,9 @@ function loginUser(payload) {
   if (computedHash !== user.passwordHash) {
     return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
   }
+  if (user.status !== 'approved') {
+    return { ok: false, error: 'บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติการใช้งาน' };
+  }
 
   const authToken = makeUserAuthToken_(user.username, user.passwordHash);
   return {
@@ -369,30 +384,158 @@ function loginUser(payload) {
     user: {
       username: user.username,
       email: user.email,
-      role: user.role || 'User'
+      role: user.role || 'User',
+      status: user.status
     },
     authToken: authToken
   };
 }
 
 /**
- * Verify an existing authToken (returns fresh role from Google Sheet).
+ * Verify an existing authToken (returns fresh role/status from Google Sheet).
  */
 function verifySession(payload) {
   const username = sanitizeUsername_(payload && payload.username);
   const authToken = String((payload && payload.authToken) || '').trim();
   const user = getAuthenticatedUser_(username, authToken);
-  if (!user) {
-    return { ok: false, error: 'Session หมดอายุ กรุณาเข้าสู่ระบบใหม่' };
+  if (!user || user.status !== 'approved') {
+    return { ok: false, error: 'Session หมดอายุ หรือบัญชียังไม่ได้รับอนุมัติ' };
   }
   return {
     ok: true,
     user: {
       username: user.username,
       email: user.email,
-      role: user.role
+      role: user.role,
+      status: user.status
     }
   };
+}
+
+/* ==================== Master Admin APIs ==================== */
+
+function requireMaster_(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const authToken = String((payload && payload.authToken) || '').trim();
+  const user = getAuthenticatedUser_(username, authToken);
+  if (!user || user.status !== 'approved' || String(user.role).toLowerCase() !== 'master') {
+    return null;
+  }
+  return user;
+}
+
+function listUsersAdmin(payload) {
+  const master = requireMaster_(payload);
+  if (!master) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master เท่านั้น' };
+  }
+
+  const sheet = getUsersSheet_();
+  const lastRow = sheet.getLastRow();
+  const users = [];
+  if (lastRow >= 2) {
+    const values = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+    for (let i = 0; i < values.length; i++) {
+      const uname = String(values[i][0] || '').trim();
+      if (!uname) continue;
+      const rawStatus = String(values[i][5] || '').trim().toLowerCase();
+      const status = (rawStatus === 'true' || rawStatus === 'approved') ? 'approved' : (rawStatus || 'pending');
+      users.push({
+        username: uname,
+        email: String(values[i][1] || '').trim(),
+        role: String(values[i][4] || 'User').trim(),
+        status: status,
+        createdAt: String(values[i][6] || '')
+      });
+    }
+  }
+  return { ok: true, users: users };
+}
+
+function approveUserAccount(payload) {
+  const master = requireMaster_(payload);
+  if (!master) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master เท่านั้น' };
+  }
+
+  const targetUsername = sanitizeUsername_(payload && payload.targetUsername);
+  const approve = payload && (payload.approve === true || payload.approve === 'true' || payload.approve === '1');
+  const assignRole = (payload && String(payload.role || '').toLowerCase() === 'master') ? 'Master' : 'User';
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+
+  try {
+    const sheet = getUsersSheet_();
+    const target = findUserRow_(sheet, targetUsername);
+    if (!target) return { ok: false, error: 'ไม่พบผู้ใช้ "' + targetUsername + '"' };
+
+    if (approve) {
+      sheet.getRange(target.rowIndex, 5).setValue(assignRole);
+      sheet.getRange(target.rowIndex, 6).setValue('approved');
+      sheet.getRange(target.rowIndex, 8).setValue(new Date().toISOString());
+    } else {
+      sheet.deleteRow(target.rowIndex);
+    }
+    return listUsersAdmin(payload);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateUserRole(payload) {
+  const master = requireMaster_(payload);
+  if (!master) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master เท่านั้น' };
+  }
+
+  const targetUsername = sanitizeUsername_(payload && payload.targetUsername);
+  const newRole = String(payload && payload.newRole || '').toLowerCase() === 'master' ? 'Master' : 'User';
+
+  if (normalizeUsername_(targetUsername) === normalizeUsername_(master.username) && newRole !== 'Master') {
+    return { ok: false, error: 'ไม่สามารถลดสิทธิ์ Master ของบัญชีตัวเองได้' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+
+  try {
+    const sheet = getUsersSheet_();
+    const target = findUserRow_(sheet, targetUsername);
+    if (!target) return { ok: false, error: 'ไม่พบผู้ใช้ "' + targetUsername + '"' };
+
+    sheet.getRange(target.rowIndex, 5).setValue(newRole);
+    sheet.getRange(target.rowIndex, 8).setValue(new Date().toISOString());
+    return listUsersAdmin(payload);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteUserAccount(payload) {
+  const master = requireMaster_(payload);
+  if (!master) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master เท่านั้น' };
+  }
+
+  const targetUsername = sanitizeUsername_(payload && payload.targetUsername);
+  if (normalizeUsername_(targetUsername) === normalizeUsername_(master.username)) {
+    return { ok: false, error: 'ไม่สามารถลบบัญชีของตัวเองได้' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+
+  try {
+    const sheet = getUsersSheet_();
+    const target = findUserRow_(sheet, targetUsername);
+    if (!target) return { ok: false, error: 'ไม่พบผู้ใช้ "' + targetUsername + '"' };
+
+    sheet.deleteRow(target.rowIndex);
+    return listUsersAdmin(payload);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -608,27 +751,19 @@ function createRoom(payload) {
 }
 
 /**
- * Delete a room (Allowed for Master users in Google Sheet, or the room creator).
+ * Delete a room (Master only).
  */
 function deleteRoom(payload) {
   const room = sanitizeRoomId_(payload && (payload.roomId || payload.room));
-  const username = sanitizeUsername_(payload && payload.username);
-  const authToken = String((payload && payload.authToken) || '').trim();
-  const ownerKey = String((payload && payload.ownerKey) || '').trim();
-  const cid = sanitizeId_(payload && payload.clientId);
+  const master = requireMaster_(payload);
+  if (!master) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master เท่านั้นที่สามารถลบกลุ่มได้' };
+  }
 
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[room];
   if (!roomObj) {
     return { ok: false, error: 'ไม่พบห้องที่ต้องการลบ' };
-  }
-
-  const authUser = getAuthenticatedUser_(username, authToken);
-  const isMaster = Boolean(authUser && String(authUser.role).toLowerCase() === 'master');
-  const isHost = isRoomHost_(roomObj, cid, ownerKey, authUser ? authUser.username : '');
-
-  if (!isMaster && !isHost) {
-    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master หรือผู้สร้างห้องเท่านั้นที่สามารถลบห้องได้' };
   }
 
   const lock = LockService.getScriptLock();

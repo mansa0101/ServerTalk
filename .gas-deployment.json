@@ -2,9 +2,9 @@
   "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A": {
     "scriptId": "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A",
     "deploymentId": "AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g",
-    "versionNumber": 12,
+    "versionNumber": 13,
     "webAppUrl": "https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec",
-    "description": "Add Login, Register, Reset Password (6-digit PIN), Sheet User DB, Master deleteRoom",
-    "updatedAt": "2026-12-29T05:51:18.083Z"
+    "description": "Bind ServTalk Google Sheet + Master User & Room Approval Dashboard",
+    "updatedAt": "2026-12-29T06:04:04.349Z"
   }
 }
