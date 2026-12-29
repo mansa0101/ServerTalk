@@ -1290,7 +1290,7 @@
       const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
       const WAKE_WORD_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก|ต๊อก\s*ต๊อก)/i;
-      const CLOSE_MIC_REGEX = /(ปิดไมค์\s*ระบบ|ปิด\s*ไมค์\s*ระบบ|ปิดใหม่\s*ระบบ|ปิดไม่\s*ระบบ)/i;
+      const CLOSE_MIC_REGEX = /(turn\s*off\s*(the\s*)?(microphone|mic)(\s*access)?|ปิดไมค์\s*ระบบ)/i;
 
       const RTC_CONFIG = {
         bundlePolicy: 'max-bundle',
@@ -2560,8 +2560,8 @@
             wakeRecognition = new SR();
             wakeRecognition.continuous = true;
             wakeRecognition.interimResults = true;
-            // th-TH recognizes both "Talk Talk" and Thai "ปิดไมค์"
-            wakeRecognition.lang = 'th-TH';
+            // en-US gives high accuracy for "Talk Talk" and "Turn off the microphone access"
+            wakeRecognition.lang = 'en-US';
 
             wakeRecognition.onstart = function () {
               isWakeListening = true;
@@ -2629,7 +2629,7 @@
 
       async function onVoiceCloseMicTriggered() {
         if (!inRoom || !isTalking) return;
-        addLog('🗣️ ตรวจพบคำว่า "ปิดไมค์ระบบ" → ปิดไมค์แล้ว');
+        addLog('🗣️ ตรวจพบคำว่า "Turn off the microphone access" → ปิดไมค์แล้ว');
         stopTalking();
         await playDoubleBeep(880, 520);
       }
