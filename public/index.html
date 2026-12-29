@@ -867,13 +867,14 @@
 
         <div class="controls-grid">
           <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
+          <button id="wakeWordBtn" type="button" class="toggle-btn active">🗣️ "Talk Talk": เปิด</button>
           <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
           <button id="antiEchoBtn" type="button" class="toggle-btn active">🛡️ กัน Echo: เปิด</button>
-          <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
         </div>
 
-        <div style="width:100%; display:flex; justify-content:center;">
-          <button id="loopbackBtn" type="button" class="btn-ghost" style="width:100%; padding:8px;">🔁 โหมดทดสอบเสียงตัวเอง (ปิดอยู่)</button>
+        <div style="width:100%; display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+          <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
+          <button id="loopbackBtn" type="button" class="btn-ghost" style="padding:10px;">🔁 ทดสอบเสียงตัวเอง</button>
         </div>
 
         <div class="vol-row">
@@ -923,6 +924,9 @@
       const POLL_IDLE_MS = 800;
       const PRESENCE_INTERVAL_MS = 4000;
       const NOISE_GATE_RMS = 0.011;       // Suppress faint room echo & background noise
+      const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
+      const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
+      const WAKE_WORD_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก)/i;
 
       const RTC_CONFIG = {
         bundlePolicy: 'max-bundle',
@@ -989,6 +993,14 @@
 
       let isTalking = false;
       let isMicLocked = false;
+      let isVoiceActivated = false;
+      let isWakeWordEnabled = true;
+      let wakeRecognition = null;
+      let isWakeListening = false;
+      let wakeRestartTimer = null;
+      let lastVoiceDetectedAt = 0;
+      let silenceCheckTimer = null;
+      let isSpeakingPrompt = false;
       let micStream = null;
       let micSource = null;
       let micHighPass = null;
@@ -1046,6 +1058,7 @@
       const pttBtn = document.getElementById('pttBtn');
       const pttLabel = document.getElementById('pttLabel');
       const lockMicBtn = document.getElementById('lockMicBtn');
+      const wakeWordBtn = document.getElementById('wakeWordBtn');
       const muteBtn = document.getElementById('muteBtn');
       const antiEchoBtn = document.getElementById('antiEchoBtn');
       const loopbackBtn = document.getElementById('loopbackBtn');
@@ -1441,10 +1454,19 @@
         renderPendingRequests(joinRes.pendingRequests || []);
         addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
 
+        // Warm up TTS voices and start Wake Word ("Talk Talk") listener
+        if (window.speechSynthesis) {
+          try { window.speechSynthesis.getVoices(); } catch (e) {}
+        }
+        if (isWakeWordEnabled) {
+          setTimeout(startWakeWordListener, 400);
+        }
+
         scheduleNextPoll(POLL_FAST_MS);
       }
 
       function exitVoiceRoom() {
+        stopWakeWordListener();
         stopTalking();
         if (pollTimer) {
           clearTimeout(pollTimer);
@@ -1468,6 +1490,165 @@
         loginView.classList.remove('hidden');
         switchLoginMode('join');
         loadRoomList();
+      }
+
+      // ==================== Wake Word ("Talk Talk") + Thai TTS + 10s Silence Auto-Off ====================
+      function speakThaiResponse(text) {
+        return new Promise(function (resolve) {
+          if (!('speechSynthesis' in window)) {
+            resolve();
+            return;
+          }
+          let finished = false;
+          const done = function () {
+            if (finished) return;
+            finished = true;
+            clearTimeout(fallbackTimer);
+            resolve();
+          };
+          // Safety fallback timeout so mic always opens even if browser TTS doesn't fire onend
+          const fallbackTimer = setTimeout(done, 1800);
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'th-TH';
+            utter.rate = 1.05;
+            utter.pitch = 1.0;
+            const voices = window.speechSynthesis.getVoices() || [];
+            const thVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('th') === 0; });
+            if (thVoice) utter.voice = thVoice;
+            utter.onend = done;
+            utter.onerror = done;
+            window.speechSynthesis.speak(utter);
+          } catch (e) {
+            done();
+          }
+        });
+      }
+
+      function startWakeWordListener() {
+        if (!inRoom || !isWakeWordEnabled || isTalking || isSpeakingPrompt) return;
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          wakeWordBtn.textContent = '🗣️ ไม่รองรับคำสั่งเสียง';
+          wakeWordBtn.classList.remove('active');
+          wakeWordBtn.disabled = true;
+          return;
+        }
+        if (isWakeListening) return;
+
+        try {
+          if (!wakeRecognition) {
+            wakeRecognition = new SR();
+            wakeRecognition.continuous = true;
+            wakeRecognition.interimResults = true;
+            wakeRecognition.lang = 'en-US';
+
+            wakeRecognition.onstart = function () {
+              isWakeListening = true;
+              updateSpeakingUI();
+            };
+
+            wakeRecognition.onresult = function (ev) {
+              if (!inRoom || !isWakeWordEnabled || isTalking || isSpeakingPrompt) return;
+              for (let i = ev.resultIndex; i < ev.results.length; i++) {
+                const transcript = (ev.results[i][0] && ev.results[i][0].transcript) || '';
+                if (WAKE_WORD_REGEX.test(transcript)) {
+                  onWakeWordTriggered();
+                  break;
+                }
+              }
+            };
+
+            wakeRecognition.onerror = function (ev) {
+              isWakeListening = false;
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
+                isWakeWordEnabled = false;
+                wakeWordBtn.classList.remove('active');
+                wakeWordBtn.textContent = '🗣️ "Talk Talk": ปิด';
+                addLog('⚠️ กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง "Talk Talk"');
+              }
+            };
+
+            wakeRecognition.onend = function () {
+              isWakeListening = false;
+              if (inRoom && isWakeWordEnabled && !isTalking && !isSpeakingPrompt) {
+                if (wakeRestartTimer) clearTimeout(wakeRestartTimer);
+                wakeRestartTimer = setTimeout(startWakeWordListener, 350);
+              }
+            };
+          }
+          wakeRecognition.start();
+        } catch (err) {
+          isWakeListening = false;
+        }
+      }
+
+      function stopWakeWordListener() {
+        if (wakeRestartTimer) {
+          clearTimeout(wakeRestartTimer);
+          wakeRestartTimer = null;
+        }
+        isWakeListening = false;
+        if (wakeRecognition) {
+          try { wakeRecognition.stop(); } catch (e) {}
+        }
+      }
+
+      async function onWakeWordTriggered() {
+        if (!inRoom || isTalking || isSpeakingPrompt) return;
+        isSpeakingPrompt = true;
+        stopWakeWordListener();
+        ensureAudioContext();
+
+        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → สนทนาได้เลย');
+        speakingStatus.className = 'speaking-status active';
+        speakingStatus.textContent = '🔊 "สนทนาได้เลย"...';
+
+        await speakThaiResponse('สนทนาได้เลย');
+        isSpeakingPrompt = false;
+        if (!inRoom) return;
+
+        // Open mic automatically in 2-way Hands-Free mode with 10s silence auto-off
+        isVoiceActivated = true;
+        isMicLocked = true;
+        lockMicBtn.classList.add('active-danger');
+        lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
+        lastVoiceDetectedAt = Date.now();
+        await startTalking();
+
+        if (isTalking && isVoiceActivated) {
+          startSilenceAutoOffMonitor();
+        }
+      }
+
+      function startSilenceAutoOffMonitor() {
+        stopSilenceAutoOffMonitor();
+        lastVoiceDetectedAt = Date.now();
+        silenceCheckTimer = setInterval(function () {
+          if (!isTalking || !isVoiceActivated) {
+            stopSilenceAutoOffMonitor();
+            return;
+          }
+          const silentMs = Date.now() - lastVoiceDetectedAt;
+          if (silentMs >= WAKE_SILENCE_TIMEOUT_MS) {
+            stopSilenceAutoOffMonitor();
+            addLog('⏱️ ไม่มีเสียงพูดเกิน 10 วินาที — ปิดไมค์อัตโนมัติ');
+            stopTalking();
+            return;
+          }
+          if (silentMs >= 2000) {
+            const remainSec = Math.max(1, Math.ceil((WAKE_SILENCE_TIMEOUT_MS - silentMs) / 1000));
+            speakingStatus.textContent = '🎙️ เปิดไมค์อัตโนมัติ — ปิดใน ' + remainSec + ' วิ หากไม่พูด';
+          }
+        }, 250);
+      }
+
+      function stopSilenceAutoOffMonitor() {
+        if (silenceCheckTimer) {
+          clearInterval(silenceCheckTimer);
+          silenceCheckTimer = null;
+        }
       }
 
       // ==================== AudioContext & Silent Track ====================
@@ -1926,7 +2107,11 @@
           pttWrap.classList.add('talking');
           pttWrap.classList.remove('receiving');
           speakingStatus.className = 'speaking-status transmitting';
-          if (isMicLocked) {
+          if (isVoiceActivated) {
+            speakingStatus.textContent = allSpeakerNames.length > 0
+              ? '🎙️ คุย 2 ทางอัตโนมัติ (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
+              : '🎙️ สนทนาได้เลย (ปิดอัตโนมัติเมื่อเงียบ 10 วิ)';
+          } else if (isMicLocked) {
             speakingStatus.textContent = allSpeakerNames.length > 0
               ? '🎙️ คุย 2 ทาง (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
               : (allOtherPeersUseP2P() ? '🎙️ เปิดไมค์ 2 ทาง (P2P สด — พูด/ฟังพร้อมกันได้)' : '🎙️ เปิดไมค์ 2 ทาง (พูด/ฟังพร้อมกันได้)');
@@ -1946,7 +2131,9 @@
           pttWrap.classList.remove('talking', 'receiving');
           pttRing.style.transform = 'scale(1)';
           speakingStatus.className = 'speaking-status';
-          speakingStatus.textContent = 'พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด';
+          speakingStatus.textContent = isWakeWordEnabled
+            ? '👂 พูด "Talk Talk" เพื่อเปิดไมค์ หรือกดปุ่มไมค์ค้างไว้'
+            : 'พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด';
           pttLabel.textContent = 'กดค้างเพื่อพูด';
         }
       }
@@ -1954,6 +2141,7 @@
       // ==================== Microphone Capture ====================
       async function startTalking() {
         if (!inRoom || isTalking) return;
+        stopWakeWordListener();
         ensureAudioContext();
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -2040,6 +2228,13 @@
             const scale = 1 + Math.min(0.24, rms * 1.4);
             pttRing.style.transform = 'scale(' + scale.toFixed(3) + ')';
 
+            // Reset 10-second silence timer whenever user speech is detected
+            if (isVoiceActivated && rms >= WAKE_SILENCE_RMS) {
+              const wasCountingDown = (Date.now() - lastVoiceDetectedAt >= 2000);
+              lastVoiceDetectedAt = Date.now();
+              if (wasCountingDown) updateSpeakingUI();
+            }
+
             if (isLoopback || !allOtherPeersUseP2P()) {
               const copy = new Float32Array(input.length);
               // Smart Noise Gate: zero out faint room echo / silence
@@ -2074,8 +2269,10 @@
 
       function stopTalking() {
         if (!isTalking) return;
+        stopSilenceAutoOffMonitor();
         isTalking = false;
         isMicLocked = false;
+        isVoiceActivated = false;
         lockMicBtn.classList.remove('active-danger');
         lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
 
@@ -2107,6 +2304,11 @@
           isDuckingForTalk = false;
           applySpeakerOutputState();
         }, 180);
+
+        // Resume Wake Word ("Talk Talk") listening if enabled
+        if (inRoom && isWakeWordEnabled) {
+          setTimeout(startWakeWordListener, 450);
+        }
 
         playBeep(520, 0.06);
         updateSpeakingUI();
@@ -2362,11 +2564,26 @@
           stopTalking();
           lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
         } else {
+          isVoiceActivated = false;
           isMicLocked = true;
           lockMicBtn.classList.add('active-danger');
           lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
           startTalking();
         }
+      });
+
+      wakeWordBtn.addEventListener('click', function () {
+        isWakeWordEnabled = !isWakeWordEnabled;
+        wakeWordBtn.classList.toggle('active', isWakeWordEnabled);
+        wakeWordBtn.textContent = isWakeWordEnabled ? '🗣️ "Talk Talk": เปิด' : '🗣️ "Talk Talk": ปิด';
+        if (isWakeWordEnabled) {
+          addLog('👂 เปิดโหมดรอฟังคำสั่งเสียง "Talk Talk"');
+          if (inRoom && !isTalking) startWakeWordListener();
+        } else {
+          stopWakeWordListener();
+          addLog('🔇 ปิดโหมดคำสั่งเสียง "Talk Talk"');
+        }
+        updateSpeakingUI();
       });
 
       muteBtn.addEventListener('click', function () {
