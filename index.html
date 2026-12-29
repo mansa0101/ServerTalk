@@ -409,30 +409,23 @@
     .ptt-wrap {
       position: relative;
       width: 100%;
-      height: 236px;
       border-radius: 16px;
       overflow: hidden;
-      background: radial-gradient(ellipse at 50% 20%, #0d1642 0%, #05081a 70%, #020410 100%);
-      border: 1px solid rgba(99, 102, 241, 0.25);
-      display: grid;
-      place-items: center;
+      background: radial-gradient(ellipse at 50% 35%, rgba(15, 23, 42, 0.85) 0%, #050814 100%);
+      border: 1px solid rgba(99, 102, 241, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 0 8px;
       margin: 2px 0;
-    }
-
-    .wave-canvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
     }
 
     .ptt-btn {
       position: relative;
       z-index: 2;
       width: 100%;
-      height: 100%;
-      border-radius: 16px;
+      padding: 6px 12px 2px;
       border: none;
       background: transparent;
       box-shadow: none;
@@ -441,12 +434,19 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
       touch-action: none;
       outline: none;
+    }
+
+    .wave-canvas {
+      width: 100%;
+      height: 96px;
+      display: block;
+      pointer-events: none;
     }
 
     .ptt-btn svg {
@@ -1205,7 +1205,6 @@
         <div id="speakingStatus" class="speaking-status">พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด</div>
 
         <div id="pttWrap" class="ptt-wrap">
-          <canvas id="waveCanvas" class="wave-canvas"></canvas>
           <button id="pttBtn" type="button" class="ptt-btn" aria-label="กดค้างเพื่อพูด">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="2.5" width="6" height="11" rx="3" />
@@ -1215,6 +1214,7 @@
             </svg>
             <span id="pttLabel" class="ptt-label">กดค้างเพื่อพูด</span>
           </button>
+          <canvas id="waveCanvas" class="wave-canvas"></canvas>
         </div>
 
         <div class="ptt-hint">กดปุ่มไมค์ค้างไว้ หรือกดปุ่ม <b>Space</b> บนคีย์บอร์ด (ระบบจะใช้ P2P เสียงสด ~0.1 วิ อัตโนมัติ)</div>
@@ -2678,18 +2678,18 @@
         }
       }
 
-      // ==================== 3D Perspective Neon Particle Wave Ocean Visualizer ====================
+      // ==================== Horizontal Multi-Strand Silk Soundwave (Under Mic) ====================
       function startWaveVisualizer() {
         if (waveRafId || !waveCanvas) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const ctx = waveCanvas.getContext('2d');
         let cw = 420;
-        let ch = 236;
+        let ch = 96;
 
         function resizeCanvas() {
           const rect = waveCanvas.getBoundingClientRect();
-          cw = Math.max(280, Math.round(rect.width || 420));
-          ch = Math.max(200, Math.round(rect.height || 236));
+          cw = Math.max(260, Math.round(rect.width || 420));
+          ch = Math.max(80, Math.round(rect.height || 96));
           waveCanvas.width = cw * dpr;
           waveCanvas.height = ch * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2697,11 +2697,9 @@
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
 
-        const ROWS = 19;
-        const COLS = 34;
-        let smoothLow = 0.08;
-        let smoothMid = 0.08;
-        let smoothHigh = 0.08;
+        let smoothLow = 0.05;
+        let smoothMid = 0.05;
+        let smoothHigh = 0.04;
         let phase = 0;
         let lastFrameMs = performance.now();
 
@@ -2719,10 +2717,10 @@
 
           const isReceiving = !isTalking && pttWrap.classList.contains('receiving');
 
-          // Real-time audio reactivity
-          let targetLow = 0.09;
-          let targetMid = 0.08;
-          let targetHigh = 0.06;
+          // Real-time vocal band levels
+          let targetLow = 0.06;
+          let targetMid = 0.05;
+          let targetHigh = 0.04;
 
           if (isTalking) {
             if (micAnalyser && micFreqData) {
@@ -2731,128 +2729,103 @@
               for (let i = 1; i <= 6; i++) sL += micFreqData[i] || 0;
               for (let i = 7; i <= 18; i++) sM += micFreqData[i] || 0;
               for (let i = 19; i <= 34; i++) sH += micFreqData[i] || 0;
-              targetLow = Math.min(1, (sL / (6 * 255)) * 1.6 + currentMicRms * 2.8);
+              targetLow = Math.min(1, (sL / (6 * 255)) * 1.55 + currentMicRms * 2.6);
               targetMid = Math.min(1, (sM / (12 * 255)) * 1.7 + currentMicRms * 2.2);
-              targetHigh = Math.min(1, (sH / (16 * 255)) * 1.8 + currentMicRms * 1.8);
+              targetHigh = Math.min(1, (sH / (16 * 255)) * 1.8 + currentMicRms * 1.7);
             } else {
-              const e = Math.min(1, 0.2 + currentMicRms * 5.0);
-              targetLow = e; targetMid = e * 0.9; targetHigh = e * 0.75;
+              const e = Math.min(1, 0.16 + currentMicRms * 5.0);
+              targetLow = e; targetMid = e * 0.85; targetHigh = e * 0.7;
             }
           } else if (isReceiving) {
             const t = nowMs * 0.001;
-            targetLow = 0.42 + 0.28 * Math.abs(Math.sin(t * 4.5));
-            targetMid = 0.38 + 0.26 * Math.abs(Math.cos(t * 6.0));
-            targetHigh = 0.30 + 0.22 * Math.abs(Math.sin(t * 7.8));
+            targetLow = 0.40 + 0.28 * Math.abs(Math.sin(t * 4.8));
+            targetMid = 0.36 + 0.25 * Math.abs(Math.cos(t * 6.4));
+            targetHigh = 0.28 + 0.22 * Math.abs(Math.sin(t * 8.1));
           }
 
-          smoothLow += (targetLow - smoothLow) * 0.22;
-          smoothMid += (targetMid - smoothMid) * 0.22;
-          smoothHigh += (targetHigh - smoothHigh) * 0.22;
+          smoothLow += (targetLow - smoothLow) * 0.24;
+          smoothMid += (targetMid - smoothMid) * 0.24;
+          smoothHigh += (targetHigh - smoothHigh) * 0.24;
           waveEnergy = (smoothLow + smoothMid + smoothHigh) / 3;
 
-          // Smooth rolling flow speed scales with voice energy
-          phase += dt * (1.1 + waveEnergy * 3.4);
+          phase += dt * (2.2 + waveEnergy * 5.0);
 
-          const ampBase = isTalking ? (18 + smoothLow * 42) : (isReceiving ? (15 + smoothLow * 30) : 14);
-          const ampMid = isTalking ? (10 + smoothMid * 28) : (isReceiving ? (9 + smoothMid * 20) : 8);
-          const ampRipple = isTalking ? (5 + smoothHigh * 14) : 4;
-
-          const fov = cw * 0.85;
-          const camY = 92;
-          const horizonY = ch * 0.44;
-          const spacingX = 24;
-          const spacingZ = 22;
+          const midY = ch * 0.5;
+          const padX = 14;
+          const drawW = cw - padX * 2;
+          const steps = 110;
+          const maxAmp = ch * 0.38;
 
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
 
-          // Draw back-to-front for authentic 3D depth-of-field
-          for (let r = ROWS - 1; r >= 0; r--) {
-            const depthNorm = 1 - (r / (ROWS - 1)); // 0 = far horizon, 1 = close foreground
-            const z = 85 + r * spacingZ;
-            const scale = fov / z;
-            const rowAlpha = Math.pow(depthNorm, 0.85) * (0.28 + waveEnergy * 0.55);
+          // Gradient matching the cyan -> sky -> lavender -> violet silk wave reference
+          const grad = ctx.createLinearGradient(padX, 0, cw - padX, 0);
+          if (isReceiving) {
+            grad.addColorStop(0, '#34d399');
+            grad.addColorStop(0.35, '#22d3ee');
+            grad.addColorStop(0.7, '#818cf8');
+            grad.addColorStop(1, '#c084fc');
+          } else {
+            grad.addColorStop(0, '#67e8f9');
+            grad.addColorStop(0.28, '#38bdf8');
+            grad.addColorStop(0.58, '#818cf8');
+            grad.addColorStop(0.82, '#a855f7');
+            grad.addColorStop(1, '#c084fc');
+          }
 
-            const ptsX = new Float32Array(COLS);
-            const ptsY = new Float32Array(COLS);
-            const ptsH = new Float32Array(COLS);
+          // Two weaving multi-strand ribbon sets (total 16 razor-thin glowing strands)
+          const strands = 14;
+          const activeScale = isTalking ? (0.35 + waveEnergy * 1.15) : (isReceiving ? (0.3 + waveEnergy * 0.95) : 0.16);
 
-            for (let c = 0; c < COLS; c++) {
-              const gx = (c - (COLS - 1) / 2) * spacingX;
-              const wx = c * 0.34;
-              const wz = r * 0.42;
+          for (let k = 0; k < strands; k++) {
+            const normK = (k / (strands - 1)) - 0.5; // -0.5 .. +0.5
+            const centerWeight = 1 - Math.abs(normK) * 1.35;
+            const alpha = Math.max(0.08, (isTalking || isReceiving ? 0.55 : 0.34) * centerWeight);
 
-              // Layered rolling ocean hills
-              const h1 = Math.sin(wx + phase) * Math.cos(wz * 0.85 - phase * 0.55) * ampBase;
-              const h2 = Math.sin(wx * 1.7 - wz * 0.9 + phase * 1.35) * ampMid;
-              const h3 = Math.cos(wx * 2.4 + wz * 1.4 - phase * 1.8) * ampRipple;
-              const y3d = h1 + h2 + h3;
-
-              ptsX[c] = cw * 0.5 + gx * scale;
-              ptsY[c] = horizonY + (camY - y3d) * scale;
-              ptsH[c] = y3d;
-            }
-
-            // 1. Glowing wave contour line (magenta-purple-blue-cyan gradient)
-            const lineGrad = ctx.createLinearGradient(0, 0, cw, 0);
-            lineGrad.addColorStop(0, 'rgba(236, 72, 153, ' + (rowAlpha * 0.95).toFixed(3) + ')');
-            lineGrad.addColorStop(0.35, 'rgba(139, 92, 246, ' + (rowAlpha * 0.9).toFixed(3) + ')');
-            lineGrad.addColorStop(0.7, 'rgba(59, 130, 246, ' + (rowAlpha * 0.9).toFixed(3) + ')');
-            lineGrad.addColorStop(1, 'rgba(34, 211, 238, ' + (rowAlpha * 0.95).toFixed(3) + ')');
+            const strandPhase = normK * (1.85 + smoothMid * 0.9);
+            const strandAmpScale = (0.55 + (1 - Math.abs(normK)) * 0.55) * activeScale;
 
             ctx.beginPath();
-            for (let c = 0; c < COLS; c++) {
-              if (c === 0) ctx.moveTo(ptsX[c], ptsY[c]);
-              else ctx.lineTo(ptsX[c], ptsY[c]);
+            for (let i = 0; i <= steps; i++) {
+              const nx = i / steps; // 0 .. 1
+              const x = padX + nx * drawW;
+
+              // Taper cleanly to a razor point at both left & right edges
+              const env = Math.pow(Math.sin(nx * Math.PI), 1.65);
+
+              // Multi-harmonic woven wave
+              const w1 = Math.sin(nx * Math.PI * 5.2 - phase * 1.15 + strandPhase) * (0.55 + smoothLow * 0.7);
+              const w2 = Math.sin(nx * Math.PI * 8.6 + phase * 1.45 - strandPhase * 1.3) * (0.35 + smoothMid * 0.55);
+              const w3 = Math.cos(nx * Math.PI * 13.0 - phase * 1.9 + strandPhase * 0.7) * (0.18 + smoothHigh * 0.35);
+
+              const y = midY + (w1 + w2 + w3) * env * maxAmp * strandAmpScale;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
             }
-            ctx.strokeStyle = lineGrad;
-            ctx.lineWidth = 0.65 + depthNorm * 0.95;
+
+            ctx.strokeStyle = grad;
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = k === Math.floor(strands / 2) ? 1.4 : 0.9;
             ctx.stroke();
-
-            // 2. Luminous neon particles at each grid vertex
-            for (let c = 0; c < COLS; c++) {
-              const sx = ptsX[c];
-              const sy = ptsY[c];
-              if (sx < -10 || sx > cw + 10 || sy < -10 || sy > ch + 10) continue;
-
-              const colNorm = c / (COLS - 1);
-              const crestBoost = Math.max(0, Math.min(1, (ptsH[c] + 20) / 55));
-              const dotRadius = (0.9 + depthNorm * 1.85) * (0.85 + crestBoost * 0.45 + waveEnergy * 0.3);
-              const dotAlpha = Math.min(1, (0.25 + depthNorm * 0.75) * (0.65 + crestBoost * 0.55));
-
-              // Iridescent pink/magenta -> violet -> electric cyan color mapping
-              let dotColor;
-              if (isReceiving) {
-                dotColor = colNorm < 0.45
-                  ? 'rgba(52, 211, 153, ' + dotAlpha.toFixed(3) + ')'
-                  : (colNorm < 0.75
-                      ? 'rgba(34, 211, 238, ' + dotAlpha.toFixed(3) + ')'
-                      : 'rgba(167, 139, 250, ' + dotAlpha.toFixed(3) + ')');
-              } else {
-                const mix = colNorm + Math.sin(r * 0.4 + c * 0.25 + phase * 0.5) * 0.16;
-                if (mix < 0.38) {
-                  dotColor = 'rgba(244, 114, 182, ' + dotAlpha.toFixed(3) + ')'; // neon pink/magenta
-                } else if (mix < 0.64) {
-                  dotColor = 'rgba(168, 85, 247, ' + dotAlpha.toFixed(3) + ')';  // vibrant violet
-                } else {
-                  dotColor = 'rgba(34, 211, 238, ' + dotAlpha.toFixed(3) + ')';  // electric cyan
-                }
-              }
-
-              ctx.fillStyle = dotColor;
-              ctx.beginPath();
-              ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
-              ctx.fill();
-
-              // Bright white-cyan core highlight on foreground wave crests
-              if (depthNorm > 0.45 && crestBoost > 0.55) {
-                ctx.fillStyle = 'rgba(255, 255, 255, ' + (dotAlpha * 0.65).toFixed(3) + ')';
-                ctx.beginPath();
-                ctx.arc(sx, sy, dotRadius * 0.42, 0, Math.PI * 2);
-                ctx.fill();
-              }
-            }
           }
+
+          // Bright center core filament for luminous white-cyan highlight
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const nx = i / steps;
+            const x = padX + nx * drawW;
+            const env = Math.pow(Math.sin(nx * Math.PI), 1.5);
+            const w = Math.sin(nx * Math.PI * 6.0 - phase * 1.25) * (0.45 + smoothMid * 0.75)
+                    + Math.cos(nx * Math.PI * 10.5 + phase * 1.6) * (0.22 + smoothHigh * 0.4);
+            const y = midY + w * env * maxAmp * activeScale * 0.75;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.globalAlpha = isTalking ? (0.45 + waveEnergy * 0.45) : (isReceiving ? 0.45 : 0.25);
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
 
           ctx.restore();
         }
