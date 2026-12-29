@@ -2745,7 +2745,11 @@
 
               // Dynamic ribbon twist modulation (creates intricate 3D moire crossover loops)
               const twistPinch = Math.sin(nx * Math.PI * cfg.pinchFreq + phase * cfg.pinchSpeed);
-              const y = midY + ((w1 + w2 + w3 + w4) * maxAmp * ampMod + ySpread * twistPinch * (0.6 + waveEnergy * 1.2)) * env;
+              const rawDy = ((w1 + w2 + w3 + w4) * maxAmp * ampMod + ySpread * twistPinch * (0.55 + waveEnergy * 0.9)) * env;
+              // Soft-clamp strictly within +-37.5% of frame height (total top+bottom <= 75% of frame)
+              const halfLimit = ch * 0.375;
+              const clampedDy = Math.tanh(rawDy / halfLimit) * halfLimit;
+              const y = midY + clampedDy;
 
               if (i === 0) ctx.moveTo(x, y);
               else ctx.lineTo(x, y);
@@ -2823,8 +2827,8 @@
           const padX = 12;
           const drawW = cw - padX * 2;
           const steps = 140;
-          const maxAmp = ch * 0.37;
-          const activeScale = isTalking ? (0.36 + waveEnergy * 1.1) : (isReceiving ? (0.32 + waveEnergy * 0.9) : 0.18);
+          const maxAmp = ch * 0.17;
+          const activeScale = isTalking ? (0.35 + waveEnergy * 0.85) : (isReceiving ? (0.3 + waveEnergy * 0.72) : 0.18);
 
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -2880,11 +2884,13 @@
           // Subtle luminous micro-sparks riding the wave crests when speaking/receiving
           if (waveEnergy > 0.14) {
             const sparkCount = 18;
+            const halfLimit = ch * 0.35;
             for (let s = 0; s < sparkCount; s++) {
               const nx = ((s / sparkCount) + t * (0.08 + (s % 3) * 0.03)) % 1;
               const env = Math.pow(Math.sin(nx * Math.PI), 1.6);
               const x = padX + nx * drawW;
-              const y = midY + Math.sin(nx * Math.PI * 8.5 - phase * 1.5 + s) * env * maxAmp * activeScale * 0.85;
+              const rawSparkDy = Math.sin(nx * Math.PI * 8.5 - phase * 1.5 + s) * env * maxAmp * activeScale * 1.3;
+              const y = midY + Math.tanh(rawSparkDy / halfLimit) * halfLimit;
               const r = (0.9 + (s % 3) * 0.45) * (0.7 + waveEnergy * 0.8);
               ctx.fillStyle = s % 2 === 0 ? 'rgba(103, 232, 249, 0.85)' : 'rgba(216, 180, 254, 0.85)';
               ctx.globalAlpha = env * Math.min(0.95, waveEnergy * 1.4);
