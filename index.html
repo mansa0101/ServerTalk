@@ -712,17 +712,191 @@
       font-weight: 700;
       cursor: pointer;
     }
+
+    /* Auth Tabs & Badges */
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 5px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+    }
+
+    .auth-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 9px 6px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .auth-tab.active {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #fff;
+    }
+
+    .pin-input {
+      text-align: center;
+      font-size: 22px !important;
+      font-weight: 800;
+      letter-spacing: 8px;
+    }
+
+    .account-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 13px;
+      border-radius: 14px;
+      background: rgba(19, 28, 49, 0.9);
+      border: 1px solid var(--border);
+    }
+
+    .master-badge {
+      display: inline-block;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
+    .btn-danger-outline {
+      width: 100%;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <div class="app">
 
-    <!-- ==================== LOGIN SCREEN ==================== -->
-    <section id="loginView">
+    <!-- ==================== ACCOUNT AUTH SCREEN (LOGIN / REGISTER / RESET) ==================== -->
+    <section id="authView">
       <div class="login-hero">
         <div class="logo">ST</div>
         <h1 class="login-title">ServTalk</h1>
-        <p class="login-sub">เข้าสู่ระบบเลือกห้องสนทนาเสียงแบบเรียลไทม์</p>
+        <p class="login-sub">เข้าสู่ระบบ สมัครสมาชิก หรือรีเซ็ตรหัสผ่านด้วย PIN 6 หลัก</p>
+      </div>
+
+      <div class="card" style="margin-top: 10px;">
+        <div class="form-stack">
+          <div class="auth-tabs">
+            <button id="tabLoginBtn" type="button" class="auth-tab active">เข้าสู่ระบบ</button>
+            <button id="tabRegisterBtn" type="button" class="auth-tab">สมัครสมาชิก</button>
+            <button id="tabResetBtn" type="button" class="auth-tab">รีเซ็ตรหัส</button>
+          </div>
+
+          <div id="authAlert" class="alert-box hidden"></div>
+
+          <!-- TAB 1: ACCOUNT LOGIN -->
+          <div id="authLoginForm" class="form-stack">
+            <div class="field">
+              <label for="authLoginUser">ชื่อผู้ใช้ (Username)</label>
+              <input id="authLoginUser" class="input" type="text" maxlength="24" autocomplete="username" placeholder="กรอก Username" />
+            </div>
+            <div class="field">
+              <label for="authLoginPass">รหัสผ่าน (Password)</label>
+              <div class="password-wrap">
+                <input id="authLoginPass" class="input" type="password" maxlength="50" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" />
+                <button id="toggleAuthLoginPw" type="button" class="eye-btn">👁️</button>
+              </div>
+            </div>
+            <button id="authLoginSubmitBtn" type="button" class="btn-primary">🔐 เข้าสู่ระบบ</button>
+          </div>
+
+          <!-- TAB 2: REGISTER (6-DIGIT EMAIL PIN) -->
+          <div id="authRegisterForm" class="form-stack hidden">
+            <div id="regStep1" class="form-stack">
+              <div class="field">
+                <label for="regUserInput">ตั้งชื่อผู้ใช้ (Username)</label>
+                <input id="regUserInput" class="input" type="text" maxlength="24" placeholder="ภาษาอังกฤษ/ตัวเลข 3 ตัวขึ้นไป" />
+              </div>
+              <div class="field">
+                <label for="regEmailInput">อีเมลสำหรับรับรหัส PIN 6 หลัก</label>
+                <input id="regEmailInput" class="input" type="email" maxlength="80" placeholder="example@email.com" />
+              </div>
+              <div class="field">
+                <label for="regPassInput">ตั้งรหัสผ่าน (Password)</label>
+                <input id="regPassInput" class="input" type="password" maxlength="50" placeholder="อย่างน้อย 4 ตัวอักษร" />
+              </div>
+              <div class="field">
+                <label for="regPassConfirmInput">ยืนยันรหัสผ่าน</label>
+                <input id="regPassConfirmInput" class="input" type="password" maxlength="50" placeholder="กรอกรหัสผ่านอีกครั้ง" />
+              </div>
+              <button id="regSendPinBtn" type="button" class="btn-primary">📧 ส่งรหัส PIN 6 หลักไปที่อีเมล</button>
+            </div>
+
+            <div id="regStep2" class="form-stack hidden">
+              <div class="field">
+                <label for="regPinInput">กรอกรหัส PIN 6 หลักที่ได้รับทางอีเมล</label>
+                <input id="regPinInput" class="input pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+              </div>
+              <button id="regConfirmPinBtn" type="button" class="btn-primary">✅ ยืนยัน PIN และสมัครสมาชิก</button>
+              <button id="regBackStep1Btn" type="button" class="btn-secondary">← แก้ไขข้อมูล / ส่ง PIN ใหม่</button>
+            </div>
+          </div>
+
+          <!-- TAB 3: RESET PASSWORD (6-DIGIT EMAIL PIN) -->
+          <div id="authResetForm" class="form-stack hidden">
+            <div id="resetStep1" class="form-stack">
+              <div class="field">
+                <label for="resetUserInput">ชื่อผู้ใช้ (Username)</label>
+                <input id="resetUserInput" class="input" type="text" maxlength="24" placeholder="กรอก Username ที่ต้องการเปลี่ยนรหัส" />
+              </div>
+              <div class="field">
+                <label for="resetNewPassInput">รหัสผ่านใหม่ (New Password)</label>
+                <input id="resetNewPassInput" class="input" type="password" maxlength="50" placeholder="ตั้งรหัสผ่านใหม่" />
+              </div>
+              <div class="field">
+                <label for="resetNewPassConfirmInput">ยืนยันรหัสผ่านใหม่</label>
+                <input id="resetNewPassConfirmInput" class="input" type="password" maxlength="50" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" />
+              </div>
+              <button id="resetSendPinBtn" type="button" class="btn-primary">📧 ส่งรหัส PIN 6 หลักเพื่อยืนยัน</button>
+            </div>
+
+            <div id="resetStep2" class="form-stack hidden">
+              <div class="field">
+                <label for="resetPinInput">กรอกรหัส PIN 6 หลักที่ส่งไปยังอีเมลของคุณ</label>
+                <input id="resetPinInput" class="input pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+              </div>
+              <button id="resetConfirmPinBtn" type="button" class="btn-primary">✅ ยืนยัน PIN และเปลี่ยนรหัสผ่าน</button>
+              <button id="resetBackStep1Btn" type="button" class="btn-secondary">← กลับไปแก้ไข / ส่ง PIN ใหม่</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ROOM LOBBY SCREEN ==================== -->
+    <section id="loginView" class="hidden">
+      <div class="account-bar">
+        <div style="min-width:0;">
+          <div style="font-size:14px; font-weight:700; display:flex; align-items:center; flex-wrap:wrap;">
+            <span id="accountNameDisplay">👤 User</span>
+            <span id="accountRoleBadge" class="master-badge hidden">👑 Master</span>
+          </div>
+          <div id="accountEmailDisplay" style="font-size:11px; color:var(--muted);"></div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button id="openResetFromLobbyBtn" type="button" class="btn-ghost">🔑 เปลี่ยนรหัส</button>
+          <button id="accountLogoutBtn" type="button" class="btn-logout">ออกระบบ</button>
+        </div>
       </div>
 
       <div class="card" style="margin-top: 10px;">
@@ -730,8 +904,8 @@
           <div id="loginAlert" class="alert-box hidden"></div>
 
           <div class="field">
-            <label for="loginNameInput">ชื่อผู้ใช้งานของคุณ</label>
-            <input id="loginNameInput" class="input" type="text" maxlength="24" placeholder="กรอกชื่อที่ต้องการแสดง" />
+            <label for="loginNameInput">ชื่อที่แสดงในห้องสนทนา</label>
+            <input id="loginNameInput" class="input" type="text" maxlength="24" placeholder="ชื่อผู้พูด" />
           </div>
 
           <!-- JOIN EXISTING ROOM FORM -->
@@ -755,6 +929,8 @@
             </div>
 
             <button id="loginSubmitBtn" type="button" class="btn-primary">🎙️ เข้าสู่ห้องสนทนา</button>
+
+            <button id="deleteSelectedRoomBtn" type="button" class="btn-danger-outline hidden">🗑️ ลบห้องที่เลือก (Master)</button>
 
             <div class="divider">หรือ</div>
 
@@ -828,14 +1004,17 @@
         <button type="button" class="unlock-btn">เปิดเสียง</button>
       </div>
 
-      <!-- Current Room Info + Logout -->
+      <!-- Current Room Info + Delete (Master/Host) + Logout -->
       <div class="card">
         <div class="room-bar">
           <div class="room-meta">
-            <div id="currentRoomTitle" class="room-name-display">ห้องหลัก (Main)</div>
+            <div id="currentRoomTitle" class="room-name-display">ห้องสนทนา</div>
             <div id="currentUserSub" class="room-user-display">ชื่อผู้พูด: -</div>
           </div>
-          <button id="logoutBtn" type="button" class="btn-logout">🚪 ออกจากห้อง</button>
+          <div style="display:flex; gap:6px;">
+            <button id="deleteCurrentRoomBtn" type="button" class="btn-logout hidden">🗑️ ลบห้อง</button>
+            <button id="logoutBtn" type="button" class="btn-logout">🚪 ออกห้อง</button>
+          </div>
         </div>
       </div>
 
@@ -962,6 +1141,10 @@
       // ==================== State ====================
       const clientId = loadOrCreateClientId();
       const ownerKey = loadOrCreateOwnerKey();
+      let currentUser = null; // { username, email, role }
+      let authToken = '';
+      let pendingRegUsername = '';
+      let pendingResetUsername = '';
       let userName = loadOrCreateName();
       let roomId = '';
       let roomName = '';
@@ -1022,6 +1205,46 @@
       const activeReceivers = {};
 
       // ==================== DOM ====================
+      const authView = document.getElementById('authView');
+      const authAlert = document.getElementById('authAlert');
+      const tabLoginBtn = document.getElementById('tabLoginBtn');
+      const tabRegisterBtn = document.getElementById('tabRegisterBtn');
+      const tabResetBtn = document.getElementById('tabResetBtn');
+      const authLoginForm = document.getElementById('authLoginForm');
+      const authRegisterForm = document.getElementById('authRegisterForm');
+      const authResetForm = document.getElementById('authResetForm');
+      const authLoginUser = document.getElementById('authLoginUser');
+      const authLoginPass = document.getElementById('authLoginPass');
+      const toggleAuthLoginPw = document.getElementById('toggleAuthLoginPw');
+      const authLoginSubmitBtn = document.getElementById('authLoginSubmitBtn');
+      const regStep1 = document.getElementById('regStep1');
+      const regStep2 = document.getElementById('regStep2');
+      const regUserInput = document.getElementById('regUserInput');
+      const regEmailInput = document.getElementById('regEmailInput');
+      const regPassInput = document.getElementById('regPassInput');
+      const regPassConfirmInput = document.getElementById('regPassConfirmInput');
+      const regSendPinBtn = document.getElementById('regSendPinBtn');
+      const regPinInput = document.getElementById('regPinInput');
+      const regConfirmPinBtn = document.getElementById('regConfirmPinBtn');
+      const regBackStep1Btn = document.getElementById('regBackStep1Btn');
+      const resetStep1 = document.getElementById('resetStep1');
+      const resetStep2 = document.getElementById('resetStep2');
+      const resetUserInput = document.getElementById('resetUserInput');
+      const resetNewPassInput = document.getElementById('resetNewPassInput');
+      const resetNewPassConfirmInput = document.getElementById('resetNewPassConfirmInput');
+      const resetSendPinBtn = document.getElementById('resetSendPinBtn');
+      const resetPinInput = document.getElementById('resetPinInput');
+      const resetConfirmPinBtn = document.getElementById('resetConfirmPinBtn');
+      const resetBackStep1Btn = document.getElementById('resetBackStep1Btn');
+
+      const accountNameDisplay = document.getElementById('accountNameDisplay');
+      const accountRoleBadge = document.getElementById('accountRoleBadge');
+      const accountEmailDisplay = document.getElementById('accountEmailDisplay');
+      const openResetFromLobbyBtn = document.getElementById('openResetFromLobbyBtn');
+      const accountLogoutBtn = document.getElementById('accountLogoutBtn');
+      const deleteSelectedRoomBtn = document.getElementById('deleteSelectedRoomBtn');
+      const deleteCurrentRoomBtn = document.getElementById('deleteCurrentRoomBtn');
+
       const loginView = document.getElementById('loginView');
       const waitingView = document.getElementById('waitingView');
       const waitingRoomText = document.getElementById('waitingRoomText');
@@ -1112,6 +1335,280 @@
         } catch (e) {
           return 'User-' + Math.floor(1000 + Math.random() * 9000);
         }
+      }
+
+      function showAuthAlert(msg, isSuccess) {
+        if (!msg) {
+          authAlert.classList.add('hidden');
+          authAlert.textContent = '';
+          return;
+        }
+        authAlert.className = 'alert-box' + (isSuccess ? ' success' : '');
+        authAlert.textContent = msg;
+      }
+
+      function switchAuthTab(tab) {
+        showAuthAlert('');
+        tabLoginBtn.classList.toggle('active', tab === 'login');
+        tabRegisterBtn.classList.toggle('active', tab === 'register');
+        tabResetBtn.classList.toggle('active', tab === 'reset');
+        authLoginForm.classList.toggle('hidden', tab !== 'login');
+        authRegisterForm.classList.toggle('hidden', tab !== 'register');
+        authResetForm.classList.toggle('hidden', tab !== 'reset');
+      }
+
+      function isMasterUser() {
+        return Boolean(currentUser && String(currentUser.role || '').toLowerCase() === 'master');
+      }
+
+      function saveAuthSession(user, token) {
+        currentUser = user;
+        authToken = token;
+        userName = user.username;
+        try {
+          localStorage.setItem('servtalk_session', JSON.stringify({ user: user, authToken: token }));
+          localStorage.setItem('servtalk_name', user.username);
+        } catch (e) {}
+      }
+
+      function clearAuthSession() {
+        currentUser = null;
+        authToken = '';
+        try { localStorage.removeItem('servtalk_session'); } catch (e) {}
+      }
+
+      function enterRoomLobby() {
+        authView.classList.add('hidden');
+        waitingView.classList.add('hidden');
+        roomView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+
+        accountNameDisplay.textContent = '👤 ' + (currentUser ? currentUser.username : userName);
+        accountEmailDisplay.textContent = currentUser && currentUser.email ? currentUser.email : '';
+        accountRoleBadge.classList.toggle('hidden', !isMasterUser());
+        deleteSelectedRoomBtn.classList.toggle('hidden', !isMasterUser());
+
+        loginNameInput.value = currentUser ? currentUser.username : userName;
+        switchLoginMode('join');
+        loadRoomList();
+      }
+
+      async function handleAccountLogin() {
+        showAuthAlert('');
+        const u = authLoginUser.value.trim();
+        const p = authLoginPass.value;
+        if (!u || !p) {
+          showAuthAlert('กรุณากรอก Username และ Password');
+          return;
+        }
+        ensureAudioContext();
+        authLoginSubmitBtn.disabled = true;
+        authLoginSubmitBtn.textContent = '⏳ กำลังเข้าสู่ระบบ...';
+        try {
+          const res = await gasPost({ action: 'loginUser', username: u, password: p });
+          if (!res || !res.ok) {
+            showAuthAlert((res && res.error) ? res.error : 'เข้าสู่ระบบไม่สำเร็จ');
+            return;
+          }
+          authLoginPass.value = '';
+          saveAuthSession(res.user, res.authToken);
+          enterRoomLobby();
+        } catch (err) {
+          showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        } finally {
+          authLoginSubmitBtn.disabled = false;
+          authLoginSubmitBtn.textContent = '🔐 เข้าสู่ระบบ';
+        }
+      }
+
+      async function handleSendRegisterPin() {
+        showAuthAlert('');
+        const u = regUserInput.value.trim();
+        const email = regEmailInput.value.trim();
+        const p = regPassInput.value;
+        const pc = regPassConfirmInput.value;
+        if (!u || !email || !p) {
+          showAuthAlert('กรุณากรอกข้อมูลให้ครบทุกช่อง');
+          return;
+        }
+        if (p !== pc) {
+          showAuthAlert('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
+          return;
+        }
+        regSendPinBtn.disabled = true;
+        regSendPinBtn.textContent = '⏳ กำลังส่งรหัส PIN 6 หลัก...';
+        try {
+          const res = await gasPost({
+            action: 'requestRegisterPin',
+            username: u,
+            email: email,
+            password: p
+          });
+          if (!res || !res.ok) {
+            showAuthAlert((res && res.error) ? res.error : 'ส่งรหัส PIN ไม่สำเร็จ');
+            return;
+          }
+          pendingRegUsername = res.username || u;
+          regStep1.classList.add('hidden');
+          regStep2.classList.remove('hidden');
+          regPinInput.value = '';
+          regPinInput.focus();
+          showAuthAlert('✅ ' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว กรุณาตรวจสอบกล่องจดหมาย'), true);
+        } catch (err) {
+          showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        } finally {
+          regSendPinBtn.disabled = false;
+          regSendPinBtn.textContent = '📧 ส่งรหัส PIN 6 หลักไปที่อีเมล';
+        }
+      }
+
+      async function handleConfirmRegisterPin() {
+        showAuthAlert('');
+        const pin = regPinInput.value.trim();
+        if (!/^\d{6}$/.test(pin)) {
+          showAuthAlert('กรุณากรอกรหัส PIN ตัวเลข 6 หลัก');
+          return;
+        }
+        ensureAudioContext();
+        regConfirmPinBtn.disabled = true;
+        regConfirmPinBtn.textContent = '⏳ กำลังยืนยันและบันทึกข้อมูล...';
+        try {
+          const res = await gasPost({
+            action: 'confirmRegister',
+            username: pendingRegUsername || regUserInput.value.trim(),
+            pin: pin
+          });
+          if (!res || !res.ok) {
+            showAuthAlert((res && res.error) ? res.error : 'ยืนยัน PIN ไม่สำเร็จ');
+            return;
+          }
+          regStep2.classList.add('hidden');
+          regStep1.classList.remove('hidden');
+          regUserInput.value = '';
+          regEmailInput.value = '';
+          regPassInput.value = '';
+          regPassConfirmInput.value = '';
+          regPinInput.value = '';
+          saveAuthSession(res.user, res.authToken);
+          enterRoomLobby();
+        } catch (err) {
+          showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        } finally {
+          regConfirmPinBtn.disabled = false;
+          regConfirmPinBtn.textContent = '✅ ยืนยัน PIN และสมัครสมาชิก';
+        }
+      }
+
+      async function handleSendResetPin() {
+        showAuthAlert('');
+        const u = resetUserInput.value.trim();
+        const np = resetNewPassInput.value;
+        const npc = resetNewPassConfirmInput.value;
+        if (!u || !np) {
+          showAuthAlert('กรุณากรอก Username และรหัสผ่านใหม่');
+          return;
+        }
+        if (np !== npc) {
+          showAuthAlert('รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน');
+          return;
+        }
+        resetSendPinBtn.disabled = true;
+        resetSendPinBtn.textContent = '⏳ กำลังส่งรหัส PIN 6 หลัก...';
+        try {
+          const res = await gasPost({
+            action: 'requestResetPin',
+            username: u,
+            newPassword: np
+          });
+          if (!res || !res.ok) {
+            showAuthAlert((res && res.error) ? res.error : 'ส่งรหัส PIN ไม่สำเร็จ');
+            return;
+          }
+          pendingResetUsername = res.username || u;
+          resetStep1.classList.add('hidden');
+          resetStep2.classList.remove('hidden');
+          resetPinInput.value = '';
+          resetPinInput.focus();
+          showAuthAlert('✅ ' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว'), true);
+        } catch (err) {
+          showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        } finally {
+          resetSendPinBtn.disabled = false;
+          resetSendPinBtn.textContent = '📧 ส่งรหัส PIN 6 หลักเพื่อยืนยัน';
+        }
+      }
+
+      async function handleConfirmResetPin() {
+        showAuthAlert('');
+        const pin = resetPinInput.value.trim();
+        if (!/^\d{6}$/.test(pin)) {
+          showAuthAlert('กรุณากรอกรหัส PIN ตัวเลข 6 หลัก');
+          return;
+        }
+        resetConfirmPinBtn.disabled = true;
+        resetConfirmPinBtn.textContent = '⏳ กำลังเปลี่ยนรหัสผ่าน...';
+        try {
+          const res = await gasPost({
+            action: 'confirmResetPassword',
+            username: pendingResetUsername || resetUserInput.value.trim(),
+            pin: pin
+          });
+          if (!res || !res.ok) {
+            showAuthAlert((res && res.error) ? res.error : 'ยืนยัน PIN ไม่สำเร็จ');
+            return;
+          }
+          resetStep2.classList.add('hidden');
+          resetStep1.classList.remove('hidden');
+          resetNewPassInput.value = '';
+          resetNewPassConfirmInput.value = '';
+          resetPinInput.value = '';
+          authLoginUser.value = pendingResetUsername || resetUserInput.value.trim();
+          switchAuthTab('login');
+          showAuthAlert('✅ เปลี่ยนรหัสผ่านสำเร็จ! กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่', true);
+        } catch (err) {
+          showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        } finally {
+          resetConfirmPinBtn.disabled = false;
+          resetConfirmPinBtn.textContent = '✅ ยืนยัน PIN และเปลี่ยนรหัสผ่าน';
+        }
+      }
+
+      async function handleDeleteRoom(targetRoomId, targetRoomName) {
+        if (!targetRoomId) return;
+        const ok = confirm('ยืนยันการลบห้อง "' + (targetRoomName || targetRoomId) + '" หรือไม่?\nการลบไม่สามารถกู้คืนได้');
+        if (!ok) return;
+        try {
+          const res = await gasPost({
+            action: 'deleteRoom',
+            roomId: targetRoomId,
+            username: currentUser ? currentUser.username : '',
+            authToken: authToken,
+            clientId: clientId,
+            ownerKey: ownerKey
+          });
+          if (!res || !res.ok) {
+            alert((res && res.error) ? res.error : 'ไม่สามารถลบห้องได้');
+            return;
+          }
+          if (inRoom && roomId === targetRoomId) {
+            exitVoiceRoom();
+          } else {
+            showLoginAlert('✅ ลบห้องเรียบร้อยแล้ว', true);
+            loadRoomList();
+          }
+        } catch (err) {
+          alert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+      }
+
+      function handleAccountLogout() {
+        if (inRoom) exitVoiceRoom();
+        clearAuthSession();
+        loginView.classList.add('hidden');
+        waitingView.classList.add('hidden');
+        roomView.classList.add('hidden');
+        authView.classList.remove('hidden');
+        switchAuthTab('login');
       }
 
       function showLoginAlert(msg, isSuccess) {
@@ -1215,6 +1712,7 @@
             roomId: selectedId,
             clientId: clientId,
             ownerKey: ownerKey,
+            authToken: authToken,
             userName: userName,
             password: loginPasswordInput.value
           });
@@ -1262,6 +1760,7 @@
             action: 'createRoom',
             clientId: clientId,
             ownerKey: ownerKey,
+            username: currentUser ? currentUser.username : userName,
             roomName: newName,
             password: newPass,
             requireApproval: true,
@@ -1278,6 +1777,7 @@
             roomId: created.room.id,
             clientId: clientId,
             ownerKey: ownerKey,
+            authToken: authToken,
             userName: userName,
             password: newPass
           });
@@ -1434,6 +1934,8 @@
             roomToken: roomToken,
             hostId: clientId,
             ownerKey: ownerKey,
+            username: currentUser ? currentUser.username : '',
+            authToken: authToken,
             targetId: targetId,
             approve: approve
           });
@@ -1462,7 +1964,8 @@
         roomView.classList.remove('hidden');
 
         currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : (joinRes.requireApproval ? '🛡️ ' : '🌐 ')) + roomName;
-        currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  👑 ผู้สร้างห้อง' : '');
+        currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  👑 ผู้สร้างห้อง' : '') + (isMasterUser() ? '  [Master]' : '');
+        deleteCurrentRoomBtn.classList.toggle('hidden', !(isMasterUser() || isHost));
         roomBadge.textContent = 'Room: ' + roomName;
         logList.innerHTML = '';
 
@@ -2478,12 +2981,19 @@
             roomToken: roomToken,
             clientId: clientId,
             ownerKey: ownerKey,
+            authToken: authToken,
             userName: userName,
             lastSeq: String(lastSeq),
             shouldUpdatePresence: shouldUpdatePresence ? '1' : '0'
           });
           isPolling = false;
           if (!inRoom) return;
+
+          if (res && res.roomDeleted) {
+            alert('ห้องนี้ถูกลบโดยผู้ดูแล (Master) แล้ว');
+            exitVoiceRoom();
+            return;
+          }
 
           if (!res || !res.ok) {
             scheduleNextPoll(1500);
@@ -2545,6 +3055,47 @@
       }
 
       // ==================== Event Bindings ====================
+      tabLoginBtn.addEventListener('click', function () { switchAuthTab('login'); });
+      tabRegisterBtn.addEventListener('click', function () { switchAuthTab('register'); });
+      tabResetBtn.addEventListener('click', function () { switchAuthTab('reset'); });
+      toggleAuthLoginPw.addEventListener('click', function () {
+        authLoginPass.type = authLoginPass.type === 'password' ? 'text' : 'password';
+      });
+      authLoginSubmitBtn.addEventListener('click', handleAccountLogin);
+      authLoginPass.addEventListener('keydown', function (e) { if (e.key === 'Enter') handleAccountLogin(); });
+      regSendPinBtn.addEventListener('click', handleSendRegisterPin);
+      regConfirmPinBtn.addEventListener('click', handleConfirmRegisterPin);
+      regPinInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') handleConfirmRegisterPin(); });
+      regBackStep1Btn.addEventListener('click', function () {
+        regStep2.classList.add('hidden');
+        regStep1.classList.remove('hidden');
+        showAuthAlert('');
+      });
+      resetSendPinBtn.addEventListener('click', handleSendResetPin);
+      resetConfirmPinBtn.addEventListener('click', handleConfirmResetPin);
+      resetPinInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') handleConfirmResetPin(); });
+      resetBackStep1Btn.addEventListener('click', function () {
+        resetStep2.classList.add('hidden');
+        resetStep1.classList.remove('hidden');
+        showAuthAlert('');
+      });
+
+      openResetFromLobbyBtn.addEventListener('click', function () {
+        loginView.classList.add('hidden');
+        authView.classList.remove('hidden');
+        switchAuthTab('reset');
+        if (currentUser && currentUser.username) resetUserInput.value = currentUser.username;
+      });
+      accountLogoutBtn.addEventListener('click', handleAccountLogout);
+      deleteSelectedRoomBtn.addEventListener('click', function () {
+        const rid = roomSelect.value;
+        const found = availableRooms.find(function (r) { return r.id === rid; });
+        handleDeleteRoom(rid, found ? found.name : rid);
+      });
+      deleteCurrentRoomBtn.addEventListener('click', function () {
+        handleDeleteRoom(roomId, roomName);
+      });
+
       refreshRoomsBtn.addEventListener('click', function () { loadRoomList(); });
       roomSelect.addEventListener('change', updatePasswordPlaceholder);
       loginSubmitBtn.addEventListener('click', handleLoginSubmit);
@@ -2699,8 +3250,30 @@
         }
       });
 
-      // Boot: load room list on Login screen
-      loadRoomList();
+      // Boot: restore saved account session or show Auth Login screen
+      (async function boot() {
+        try {
+          const savedRaw = localStorage.getItem('servtalk_session');
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            if (saved && saved.user && saved.user.username && saved.authToken) {
+              const check = await gasPost({
+                action: 'verifySession',
+                username: saved.user.username,
+                authToken: saved.authToken
+              });
+              if (check && check.ok && check.user) {
+                saveAuthSession(check.user, saved.authToken);
+                enterRoomLobby();
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+        clearAuthSession();
+        authView.classList.remove('hidden');
+        loginView.classList.add('hidden');
+      })();
     })();
   </script>
 </body>

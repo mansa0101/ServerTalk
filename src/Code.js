@@ -1,25 +1,41 @@
 /**
- * ServTalk - Google Apps Script Live Voice Push-to-Talk Server
+ * ServTalk - Google Apps Script Live Voice Push-to-Talk & User Auth Server
  *
- * - Persistent Room Registry & Password Auth: PropertiesService (ScriptProperties)
+ * - User Accounts (Salted SHA-256 passwords + Master role): Google Sheets (auto-created 'ServTalk_Users_DB')
+ * - 6-Digit Email PIN Verification (Register & Reset Password): MailApp + CacheService
+ * - Persistent Room Registry & Creator Approval: PropertiesService + CacheService
  * - Low-Latency Audio Relay, Presence & WebRTC Signaling: CacheService + LockService
  */
 
-const CHUNK_TTL_SEC = 60;        // Keep audio chunks for 60s
-const META_TTL_SEC = 3600;       // Keep room sequence metadata for 1 hour
-const USERS_TTL_SEC = 300;       // Keep room presence list for 5 minutes
-const SIGNAL_TTL_SEC = 45;       // Keep WebRTC signaling messages for 45s
-const PENDING_TTL_SEC = 300;     // Keep join requests for 5 minutes
-const APPROVED_TTL_SEC = 3600;   // Remember approved members for 1 hour
-const USER_STALE_MS = 15000;     // Consider user offline after 15s without poll
-const MAX_CATCHUP_CHUNKS = 6;    // Max chunks returned per poll
-const MAX_CHUNK_B64_LEN = 95000; // Stay safely under CacheService 100KB limit
+const CHUNK_TTL_SEC = 60;
+const META_TTL_SEC = 3600;
+const USERS_TTL_SEC = 300;
+const SIGNAL_TTL_SEC = 45;
+const PENDING_TTL_SEC = 300;
+const APPROVED_TTL_SEC = 3600;
+const PIN_TTL_SEC = 600;         // 6-digit PIN valid for 10 minutes
+const USER_STALE_MS = 15000;
+const MAX_CATCHUP_CHUNKS = 6;
+const MAX_CHUNK_B64_LEN = 95000;
 
 const PROP_ROOMS_KEY = 'SERVTALK_ROOMS_V1';
 const PROP_SECRET_KEY = 'SERVTALK_SERVER_SECRET';
+const PROP_SHEET_ID_KEY = 'SERVTALK_USER_SHEET_ID';
+const USERS_SHEET_NAME = 'Users';
 
 /**
- * Web App entry point (serves HTML UI by default, or JSON API when ?action=... is provided).
+ * Run this function ONCE in the Apps Script Editor to authorize Google Sheets & MailApp
+ * and see the URL of your Users Google Sheet.
+ */
+function setupUserDatabase() {
+  const sheet = getUsersSheet_();
+  const ss = sheet.getParent();
+  Logger.log('ServTalk Users Sheet URL: ' + ss.getUrl());
+  return { ok: true, sheetUrl: ss.getUrl(), spreadsheetId: ss.getId() };
+}
+
+/**
+ * Web App entry point (HTML launcher or JSON API when ?action=... is provided).
  */
 function doGet(e) {
   const params = (e && e.parameter) ? e.parameter : {};
@@ -28,9 +44,8 @@ function doGet(e) {
     return jsonResponse_(handleApiAction_(params.action, params));
   }
 
-  const rawRoom = params.room ? String(params.room) : '';
   const template = HtmlService.createTemplateFromFile('Index');
-  template.initialRoom = rawRoom ? sanitizeRoomId_(rawRoom) : '';
+  template.initialRoom = '';
 
   return template
     .evaluate()
@@ -54,45 +69,69 @@ function doPost(e) {
 }
 
 function handleApiAction_(action, data) {
-  switch (String(action)) {
-    case 'rooms':
-      return listRooms();
-    case 'createRoom':
-      return createRoom(data);
-    case 'join':
-      return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password, data.ownerKey);
-    case 'checkApproval':
-      return checkApproval(data.roomId || data.room, data.clientId, data.userName);
-    case 'approveMember':
-      return approveMember(data);
-    case 'cancelJoin':
-      return cancelJoin(data.roomId || data.room, data.clientId);
-    case 'push':
-      return pushAudioChunk(data);
-    case 'poll':
-      return pollRoom(
-        data.roomId || data.room,
-        data.clientId,
-        data.userName,
-        data.lastSeq,
-        data.shouldUpdatePresence === true || data.shouldUpdatePresence === '1' || data.shouldUpdatePresence === 'true',
-        data.roomToken,
-        data.ownerKey
-      );
-    case 'speaking':
-      return setSpeakingState(
-        data.roomId || data.room,
-        data.clientId,
-        data.userName,
-        data.speaking === true || data.speaking === '1' || data.speaking === 'true',
-        data.roomToken
-      );
-    case 'leave':
-      return leaveRoom(data.roomId || data.room, data.clientId);
-    case 'signal':
-      return sendSignal(data);
-    default:
-      return { ok: false, error: 'Unknown action: ' + action };
+  try {
+    switch (String(action)) {
+      // Account Auth
+      case 'requestRegisterPin':
+        return requestRegisterPin(data);
+      case 'confirmRegister':
+        return confirmRegister(data);
+      case 'loginUser':
+        return loginUser(data);
+      case 'verifySession':
+        return verifySession(data);
+      case 'requestResetPin':
+        return requestResetPin(data);
+      case 'confirmResetPassword':
+        return confirmResetPassword(data);
+
+      // Room Management
+      case 'rooms':
+        return listRooms();
+      case 'createRoom':
+        return createRoom(data);
+      case 'deleteRoom':
+        return deleteRoom(data);
+      case 'join':
+        return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password, data.ownerKey, data.authToken);
+      case 'checkApproval':
+        return checkApproval(data.roomId || data.room, data.clientId, data.userName);
+      case 'approveMember':
+        return approveMember(data);
+      case 'cancelJoin':
+        return cancelJoin(data.roomId || data.room, data.clientId);
+
+      // Voice Relay & WebRTC Signaling
+      case 'push':
+        return pushAudioChunk(data);
+      case 'poll':
+        return pollRoom(
+          data.roomId || data.room,
+          data.clientId,
+          data.userName,
+          data.lastSeq,
+          data.shouldUpdatePresence === true || data.shouldUpdatePresence === '1' || data.shouldUpdatePresence === 'true',
+          data.roomToken,
+          data.ownerKey,
+          data.authToken
+        );
+      case 'speaking':
+        return setSpeakingState(
+          data.roomId || data.room,
+          data.clientId,
+          data.userName,
+          data.speaking === true || data.speaking === '1' || data.speaking === 'true',
+          data.roomToken
+        );
+      case 'leave':
+        return leaveRoom(data.roomId || data.room, data.clientId);
+      case 'signal':
+        return sendSignal(data);
+      default:
+        return { ok: false, error: 'Unknown action: ' + action };
+    }
+  } catch (err) {
+    return { ok: false, error: 'Server error: ' + (err && err.message ? err.message : String(err)) };
   }
 }
 
@@ -102,11 +141,367 @@ function jsonResponse_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/* ==================== Room Management & Auth ==================== */
+/* ==================== User Auth (Google Sheets + 6-Digit Email PIN) ==================== */
+
+function getUsersSheet_() {
+  const props = PropertiesService.getScriptProperties();
+  let ssId = props.getProperty(PROP_SHEET_ID_KEY);
+  let ss = null;
+
+  if (ssId) {
+    try {
+      ss = SpreadsheetApp.openById(ssId);
+    } catch (e) {
+      ss = null;
+    }
+  }
+
+  if (!ss) {
+    ss = SpreadsheetApp.create('ServTalk_Users_DB');
+    ssId = ss.getId();
+    props.setProperty(PROP_SHEET_ID_KEY, ssId);
+  }
+
+  let sheet = ss.getSheetByName(USERS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.getSheets()[0];
+    sheet.setName(USERS_SHEET_NAME);
+  }
+
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['username', 'email', 'passwordHash', 'salt', 'role', 'verified', 'createdAt', 'updatedAt']);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function findUserRow_(sheet, username) {
+  const target = normalizeUsername_(username);
+  if (!target) return null;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+
+  const values = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+  for (let i = 0; i < values.length; i++) {
+    const rowUser = normalizeUsername_(values[i][0]);
+    if (rowUser === target) {
+      return {
+        rowIndex: i + 2,
+        username: String(values[i][0]).trim(),
+        email: String(values[i][1]).trim(),
+        passwordHash: String(values[i][2]).trim(),
+        salt: String(values[i][3]).trim(),
+        role: String(values[i][4] || 'User').trim(),
+        verified: values[i][5] === true || String(values[i][5]).toUpperCase() === 'TRUE'
+      };
+    }
+  }
+  return null;
+}
+
+function findUserByEmail_(sheet, email) {
+  const target = String(email || '').trim().toLowerCase();
+  if (!target) return null;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+
+  const values = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i][1] || '').trim().toLowerCase() === target) {
+      return String(values[i][0]).trim();
+    }
+  }
+  return null;
+}
 
 /**
- * List all available rooms along with current online user counts.
+ * Register Step 1: Validate username/email/password and send 6-digit PIN to email.
  */
+function requestRegisterPin(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const email = String((payload && payload.email) || '').trim().toLowerCase();
+  const password = String((payload && payload.password) || '');
+
+  if (username.length < 3) {
+    return { ok: false, error: 'ชื่อผู้ใช้ (Username) ต้องมีอย่างน้อย 3 ตัวอักษร (a-z, 0-9, _, -)' };
+  }
+  if (!isValidEmail_(email)) {
+    return { ok: false, error: 'รูปแบบอีเมลไม่ถูกต้อง' };
+  }
+  if (password.length < 4) {
+    return { ok: false, error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' };
+  }
+
+  const sheet = getUsersSheet_();
+  if (findUserRow_(sheet, username)) {
+    return { ok: false, error: 'ชื่อผู้ใช้ "' + username + '" ถูกใช้งานแล้ว' };
+  }
+  if (findUserByEmail_(sheet, email)) {
+    return { ok: false, error: 'อีเมลนี้ถูกลงทะเบียนไว้แล้ว' };
+  }
+
+  const pin = generate6DigitPin_();
+  const salt = generateSalt_();
+  const passwordHash = hashUserPassword_(password, salt);
+
+  const cache = CacheService.getScriptCache();
+  cache.put(
+    keyRegPin_(username),
+    JSON.stringify({
+      username: username,
+      email: email,
+      passwordHash: passwordHash,
+      salt: salt,
+      pin: pin,
+      createdAt: Date.now()
+    }),
+    PIN_TTL_SEC
+  );
+
+  sendPinEmail_(
+    email,
+    'ServTalk - รหัส PIN 6 หลักสำหรับยืนยันการสมัครสมาชิก',
+    'สวัสดีคุณ ' + username + ',\n\n' +
+    'รหัส PIN 6 หลักสำหรับยืนยันการสมัครสมาชิก ServTalk ของคุณคือ:\n\n' +
+    '    ' + pin + '\n\n' +
+    'รหัสนี้มีอายุ 10 นาที หากคุณไม่ได้ทำรายการ กรุณาละเว้นอีเมลนี้'
+  );
+
+  return {
+    ok: true,
+    username: username,
+    maskedEmail: maskEmail_(email),
+    message: 'ส่งรหัส PIN 6 หลักไปที่ ' + maskEmail_(email) + ' แล้ว'
+  };
+}
+
+/**
+ * Register Step 2: Verify 6-digit PIN and save encrypted user to Google Sheet.
+ */
+function confirmRegister(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const pin = String((payload && payload.pin) || '').trim();
+
+  if (!username || !/^\d{6}$/.test(pin)) {
+    return { ok: false, error: 'กรุณากรอกรหัส PIN 6 หลักให้ถูกต้อง' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const key = keyRegPin_(username);
+  const raw = cache.get(key);
+  if (!raw) {
+    return { ok: false, error: 'รหัส PIN หมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
+  }
+
+  const pending = JSON.parse(raw);
+  if (pending.pin !== pin) {
+    return { ok: false, error: 'รหัส PIN 6 หลักไม่ถูกต้อง' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+  }
+
+  try {
+    const sheet = getUsersSheet_();
+    if (findUserRow_(sheet, username)) {
+      return { ok: false, error: 'ชื่อผู้ใช้นี้ถูกสมัครไปแล้ว' };
+    }
+
+    // Set role to 'Master' (can be adjusted anytime in Google Sheet Users tab)
+    const role = 'Master';
+    const nowIso = new Date().toISOString();
+    sheet.appendRow([
+      pending.username,
+      pending.email,
+      pending.passwordHash,
+      pending.salt,
+      role,
+      true,
+      nowIso,
+      nowIso
+    ]);
+
+    cache.remove(key);
+
+    const authToken = makeUserAuthToken_(pending.username, pending.passwordHash);
+    return {
+      ok: true,
+      user: {
+        username: pending.username,
+        email: pending.email,
+        role: role
+      },
+      authToken: authToken,
+      sheetUrl: sheet.getParent().getUrl()
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Login with Username + Password verified against encrypted hash in Google Sheet.
+ */
+function loginUser(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const password = String((payload && payload.password) || '');
+
+  if (!username || !password) {
+    return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' };
+  }
+
+  const sheet = getUsersSheet_();
+  const user = findUserRow_(sheet, username);
+  if (!user) {
+    return { ok: false, error: 'ไม่พบชื่อผู้ใช้นี้ในระบบ' };
+  }
+
+  const computedHash = hashUserPassword_(password, user.salt);
+  if (computedHash !== user.passwordHash) {
+    return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
+  }
+
+  const authToken = makeUserAuthToken_(user.username, user.passwordHash);
+  return {
+    ok: true,
+    user: {
+      username: user.username,
+      email: user.email,
+      role: user.role || 'User'
+    },
+    authToken: authToken
+  };
+}
+
+/**
+ * Verify an existing authToken (returns fresh role from Google Sheet).
+ */
+function verifySession(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const authToken = String((payload && payload.authToken) || '').trim();
+  const user = getAuthenticatedUser_(username, authToken);
+  if (!user) {
+    return { ok: false, error: 'Session หมดอายุ กรุณาเข้าสู่ระบบใหม่' };
+  }
+  return {
+    ok: true,
+    user: {
+      username: user.username,
+      email: user.email,
+      role: user.role
+    }
+  };
+}
+
+/**
+ * Reset Password Step 1: Enter username + new password -> send 6-digit PIN to registered email.
+ */
+function requestResetPin(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const newPassword = String((payload && payload.newPassword) || '');
+
+  if (!username) {
+    return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้ (Username)' };
+  }
+  if (newPassword.length < 4) {
+    return { ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
+  }
+
+  const sheet = getUsersSheet_();
+  const user = findUserRow_(sheet, username);
+  if (!user) {
+    return { ok: false, error: 'ไม่พบชื่อผู้ใช้ "' + username + '" ในระบบ' };
+  }
+  if (!isValidEmail_(user.email)) {
+    return { ok: false, error: 'บัญชีนี้ยังไม่มีอีเมลสำหรับรับรหัส PIN' };
+  }
+
+  const pin = generate6DigitPin_();
+  const newSalt = generateSalt_();
+  const newHash = hashUserPassword_(newPassword, newSalt);
+
+  const cache = CacheService.getScriptCache();
+  cache.put(
+    keyResetPin_(user.username),
+    JSON.stringify({
+      username: user.username,
+      newHash: newHash,
+      newSalt: newSalt,
+      pin: pin,
+      createdAt: Date.now()
+    }),
+    PIN_TTL_SEC
+  );
+
+  sendPinEmail_(
+    user.email,
+    'ServTalk - รหัส PIN 6 หลักสำหรับยืนยันการเปลี่ยนรหัสผ่าน',
+    'สวัสดีคุณ ' + user.username + ',\n\n' +
+    'มีคำขอเปลี่ยนรหัสผ่านใหม่สำหรับบัญชี ServTalk ของคุณ\n' +
+    'รหัส PIN 6 หลักเพื่อยืนยันคือ:\n\n' +
+    '    ' + pin + '\n\n' +
+    'รหัสนี้มีอายุ 10 นาที หากคุณไม่ได้ทำรายการ กรุณาละเว้นอีเมลนี้'
+  );
+
+  return {
+    ok: true,
+    username: user.username,
+    maskedEmail: maskEmail_(user.email),
+    message: 'ส่งรหัส PIN 6 หลักไปที่ ' + maskEmail_(user.email) + ' แล้ว'
+  };
+}
+
+/**
+ * Reset Password Step 2: Verify 6-digit PIN and update encrypted password in Google Sheet.
+ */
+function confirmResetPassword(payload) {
+  const username = sanitizeUsername_(payload && payload.username);
+  const pin = String((payload && payload.pin) || '').trim();
+
+  if (!username || !/^\d{6}$/.test(pin)) {
+    return { ok: false, error: 'กรุณากรอกรหัส PIN 6 หลักให้ถูกต้อง' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const key = keyResetPin_(username);
+  const raw = cache.get(key);
+  if (!raw) {
+    return { ok: false, error: 'รหัส PIN หมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
+  }
+
+  const pending = JSON.parse(raw);
+  if (pending.pin !== pin) {
+    return { ok: false, error: 'รหัส PIN 6 หลักไม่ถูกต้อง' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+  }
+
+  try {
+    const sheet = getUsersSheet_();
+    const user = findUserRow_(sheet, pending.username);
+    if (!user) {
+      return { ok: false, error: 'ไม่พบบัญชีผู้ใช้นี้' };
+    }
+
+    // Update passwordHash (col 3), salt (col 4), updatedAt (col 8)
+    sheet.getRange(user.rowIndex, 3).setValue(pending.newHash);
+    sheet.getRange(user.rowIndex, 4).setValue(pending.newSalt);
+    sheet.getRange(user.rowIndex, 8).setValue(new Date().toISOString());
+
+    cache.remove(key);
+    return { ok: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ==================== Room Management & Approval ==================== */
+
 function listRooms() {
   const roomsMap = getRoomsMap_();
   const roomIds = Object.keys(roomsMap);
@@ -123,32 +518,27 @@ function listRooms() {
       id: r.id,
       name: r.name,
       hasPassword: !!r.hasPassword,
-      requireApproval: !!r.requireApproval,
+      requireApproval: true,
+      createdBy: r.createdBy || '',
       onlineCount: activeUsers.length,
       createdAt: r.createdAt || 0
     };
   });
 
-  // Sort: 'main' first, then newest created
   rooms.sort(function (a, b) {
-    if (a.id === 'main') return -1;
-    if (b.id === 'main') return 1;
     return (b.createdAt || 0) - (a.createdAt || 0);
   });
 
   return { ok: true, rooms: rooms, serverTime: now };
 }
 
-/**
- * Create a new room with a name and optional/required password.
- */
 function createRoom(payload) {
   const rawName = payload && payload.roomName ? String(payload.roomName).trim() : '';
   const password = payload && payload.password !== undefined ? String(payload.password).trim() : '';
   const createdBy = sanitizeName_(payload && payload.userName ? payload.userName : 'User');
   const hostId = sanitizeId_(payload && payload.clientId ? payload.clientId : 'host');
   const ownerKey = payload && payload.ownerKey ? String(payload.ownerKey).trim() : '';
-  const requireApproval = true; // Always require creator approval for all rooms
+  const hostUsername = sanitizeUsername_(payload && payload.username ? payload.username : createdBy);
 
   const cleanName = rawName.replace(/[<>]/g, '').slice(0, 40);
   if (!cleanName) {
@@ -173,7 +563,6 @@ function createRoom(payload) {
       }
     }
 
-    // Generate clean room ID
     let slug = cleanName.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase().slice(0, 14);
     let roomId = slug && !roomsMap[slug] ? slug : ('r_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3));
     while (roomsMap[roomId]) {
@@ -188,8 +577,9 @@ function createRoom(payload) {
       name: cleanName,
       hasPassword: hasPassword,
       passHash: passHash,
-      requireApproval: requireApproval,
+      requireApproval: true,
       hostId: hostId,
+      hostUsername: hostUsername,
       hostKeyHash: ownerKey ? hashHostKey_(ownerKey) : '',
       createdBy: createdBy,
       createdAt: Date.now()
@@ -205,7 +595,8 @@ function createRoom(payload) {
         id: roomObj.id,
         name: roomObj.name,
         hasPassword: roomObj.hasPassword,
-        requireApproval: roomObj.requireApproval,
+        requireApproval: true,
+        createdBy: roomObj.createdBy,
         onlineCount: 0
       },
       isHost: true,
@@ -217,9 +608,49 @@ function createRoom(payload) {
 }
 
 /**
- * Join a voice room (verifies password and enforces creator approval if enabled).
+ * Delete a room (Allowed for Master users in Google Sheet, or the room creator).
  */
-function joinRoom(roomId, clientId, userName, password, ownerKey) {
+function deleteRoom(payload) {
+  const room = sanitizeRoomId_(payload && (payload.roomId || payload.room));
+  const username = sanitizeUsername_(payload && payload.username);
+  const authToken = String((payload && payload.authToken) || '').trim();
+  const ownerKey = String((payload && payload.ownerKey) || '').trim();
+  const cid = sanitizeId_(payload && payload.clientId);
+
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  if (!roomObj) {
+    return { ok: false, error: 'ไม่พบห้องที่ต้องการลบ' };
+  }
+
+  const authUser = getAuthenticatedUser_(username, authToken);
+  const isMaster = Boolean(authUser && String(authUser.role).toLowerCase() === 'master');
+  const isHost = isRoomHost_(roomObj, cid, ownerKey, authUser ? authUser.username : '');
+
+  if (!isMaster && !isHost) {
+    return { ok: false, error: 'เฉพาะผู้ใช้ระดับ Master หรือผู้สร้างห้องเท่านั้นที่สามารถลบห้องได้' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) {
+    return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+  }
+
+  try {
+    const freshMap = getRoomsMap_();
+    if (freshMap[room]) {
+      delete freshMap[room];
+      saveRoomsMap_(freshMap);
+    }
+    const cache = CacheService.getScriptCache();
+    cache.removeAll([keyMeta_(room), keyUsers_(room), keyPending_(room), keyApproved_(room)]);
+    return { ok: true, deletedRoomId: room };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function joinRoom(roomId, clientId, userName, password, ownerKey, authToken) {
   const room = sanitizeRoomId_(roomId);
   const cid = sanitizeId_(clientId);
   const name = sanitizeName_(userName);
@@ -238,14 +669,17 @@ function joinRoom(roomId, clientId, userName, password, ownerKey) {
     }
   }
 
+  const authUser = getAuthenticatedUser_(name, authToken);
+  const authedUsername = authUser ? authUser.username : '';
+
   const cache = CacheService.getScriptCache();
   const now = Date.now();
 
-  let isHost = isRoomHost_(roomObj, cid, oKey);
-  // Migrate legacy room (created before persistent ownerKey) so its creator can reclaim host once
-  if (!isHost && !roomObj.hostKeyHash && oKey) {
+  let isHost = isRoomHost_(roomObj, cid, oKey, authedUsername);
+  if (!isHost && !roomObj.hostKeyHash && !roomObj.hostUsername && oKey) {
     roomObj.hostKeyHash = hashHostKey_(oKey);
     roomObj.hostId = cid;
+    if (authedUsername) roomObj.hostUsername = authedUsername;
     saveRoomsMap_(roomsMap);
     isHost = true;
   } else if (isHost && roomObj.hostId !== cid) {
@@ -275,7 +709,7 @@ function joinRoom(roomId, clientId, userName, password, ownerKey) {
     ok: true,
     pendingApproval: false,
     isHost: isHost,
-    requireApproval: !!roomObj.requireApproval,
+    requireApproval: true,
     roomId: room,
     roomName: roomObj.name,
     hasPassword: !!roomObj.hasPassword,
@@ -287,9 +721,6 @@ function joinRoom(roomId, clientId, userName, password, ownerKey) {
   };
 }
 
-/**
- * Waiting member polls this endpoint to see if the host approved or rejected them.
- */
 function checkApproval(roomId, clientId, userName) {
   const room = sanitizeRoomId_(roomId);
   const cid = sanitizeId_(clientId);
@@ -297,7 +728,7 @@ function checkApproval(roomId, clientId, userName) {
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[room];
   if (!roomObj) {
-    return { ok: false, status: 'rejected', error: 'ไม่พบห้องนี้ในระบบ' };
+    return { ok: false, status: 'rejected', error: 'ห้องนี้ถูกลบหรือไม่พบในระบบ' };
   }
 
   const cache = CacheService.getScriptCache();
@@ -311,7 +742,7 @@ function checkApproval(roomId, clientId, userName) {
       ok: true,
       status: 'approved',
       isHost: roomObj.hostId === cid,
-      requireApproval: !!roomObj.requireApproval,
+      requireApproval: true,
       roomId: room,
       roomName: roomObj.name,
       hasPassword: !!roomObj.hasPassword,
@@ -328,20 +759,18 @@ function checkApproval(roomId, clientId, userName) {
     return { ok: true, status: 'rejected', error: 'ผู้สร้างห้องปฏิเสธคำขอเข้าห้องของคุณ' };
   }
 
-  // Refresh pending timestamp so request stays alive while waiting
   if (!entry) {
     upsertPendingRequest_(cache, room, cid, name, 'pending', now);
   }
   return { ok: true, status: 'pending' };
 }
 
-/**
- * Room creator approves or rejects a pending member request.
- */
 function approveMember(payload) {
   const room = sanitizeRoomId_(payload && (payload.roomId || payload.room));
   const hostId = sanitizeId_(payload && (payload.hostId || payload.clientId));
   const ownerKey = payload && payload.ownerKey ? String(payload.ownerKey).trim() : '';
+  const username = sanitizeUsername_(payload && payload.username);
+  const authToken = String((payload && payload.authToken) || '').trim();
   const targetId = sanitizeId_(payload && payload.targetId);
   const approve = payload && (payload.approve === true || payload.approve === 'true' || payload.approve === '1');
 
@@ -350,7 +779,8 @@ function approveMember(payload) {
   if (!roomObj) {
     return { ok: false, error: 'ไม่พบห้องนี้' };
   }
-  if (!isRoomHost_(roomObj, hostId, ownerKey)) {
+  const authUser = getAuthenticatedUser_(username, authToken);
+  if (!isRoomHost_(roomObj, hostId, ownerKey, authUser ? authUser.username : '')) {
     return { ok: false, error: 'เฉพาะผู้สร้างห้องเท่านั้นที่สามารถอนุมัติสมาชิกได้' };
   }
   if (!verifyRoomToken_(room, payload && payload.roomToken)) {
@@ -382,9 +812,6 @@ function approveMember(payload) {
   return { ok: true, pendingRequests: getPendingList_(cache, room) };
 }
 
-/**
- * Cancel a pending join request.
- */
 function cancelJoin(roomId, clientId) {
   const room = sanitizeRoomId_(roomId);
   const cid = sanitizeId_(clientId);
@@ -399,9 +826,6 @@ function cancelJoin(roomId, clientId) {
 
 /* ==================== Voice Relay & WebRTC Signaling ==================== */
 
-/**
- * Upload an encoded audio chunk (G.711 u-law base64) to broadcast to the room.
- */
 function pushAudioChunk(payload) {
   if (!payload || !payload.ulawBase64) {
     return { ok: false, error: 'Missing audio payload' };
@@ -452,21 +876,13 @@ function pushAudioChunk(payload) {
     lock.releaseLock();
   }
 
-  // Only update presence cache on final chunk or when speaking state changes (saves ~100ms per chunk)
   if (isFinal || payload.firstChunk === true) {
     updateUserPresence_(cache, room, cid, name, speaking, now);
   }
 
-  return {
-    ok: true,
-    seq: nextSeq,
-    serverTime: now
-  };
+  return { ok: true, seq: nextSeq, serverTime: now };
 }
 
-/**
- * Update a user's speaking indicator.
- */
 function setSpeakingState(roomId, clientId, userName, speaking, roomToken) {
   const room = sanitizeRoomId_(roomId);
   if (!verifyRoomToken_(room, roomToken)) {
@@ -482,9 +898,6 @@ function setSpeakingState(roomId, clientId, userName, speaking, roomToken) {
   return { ok: true, users: users, serverTime: now };
 }
 
-/**
- * Enqueue a WebRTC signaling message (offer, answer, ice) for a target peer.
- */
 function sendSignal(payload) {
   if (!payload || !payload.toId || !payload.fromId || !payload.type) {
     return { ok: false, error: 'Invalid signal payload' };
@@ -515,9 +928,7 @@ function sendSignal(payload) {
         try { queue = JSON.parse(raw) || []; } catch (e) { queue = []; }
       }
       queue.push(msg);
-      if (queue.length > 30) {
-        queue = queue.slice(queue.length - 30);
-      }
+      if (queue.length > 30) queue = queue.slice(queue.length - 30);
       cache.put(sigKey, JSON.stringify(queue), SIGNAL_TTL_SEC);
     } finally {
       lock.releaseLock();
@@ -526,11 +937,13 @@ function sendSignal(payload) {
   return { ok: true };
 }
 
-/**
- * Poll for any new audio chunks after lastSeq, pending WebRTC signals, and room presence.
- */
-function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roomToken, ownerKey) {
+function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roomToken, ownerKey, authToken) {
   const room = sanitizeRoomId_(roomId);
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  if (!roomObj) {
+    return { ok: false, roomDeleted: true, error: 'ห้องนี้ถูกลบแล้ว' };
+  }
   if (!verifyRoomToken_(room, roomToken)) {
     return { ok: false, error: 'Unauthorized room access' };
   }
@@ -547,35 +960,26 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
   const sigKey = keySignal_(room, cid);
   const pendingKey = keyPending_(room);
 
-  const roomsMap = getRoomsMap_();
-  const roomObj = roomsMap[room];
-  const isHost = isRoomHost_(roomObj, cid, oKey);
-
+  const isHost = isRoomHost_(roomObj, cid, oKey, normalizeUsername_(name));
   const batchKeys = isHost ? [metaKey, usersKey, sigKey, pendingKey] : [metaKey, usersKey, sigKey];
   const baseMap = cache.getAll(batchKeys);
 
   let currentSeq = 0;
   if (baseMap[metaKey]) {
-    try {
-      currentSeq = Number(JSON.parse(baseMap[metaKey]).seq) || 0;
-    } catch (e) {}
+    try { currentSeq = Number(JSON.parse(baseMap[metaKey]).seq) || 0; } catch (e) {}
   }
 
   const chunks = [];
   if (currentSeq > prevSeq) {
     const startSeq = Math.max(prevSeq + 1, currentSeq - MAX_CATCHUP_CHUNKS + 1);
     const keys = [];
-    for (let s = startSeq; s <= currentSeq; s++) {
-      keys.push(keyChunk_(room, s));
-    }
+    for (let s = startSeq; s <= currentSeq; s++) keys.push(keyChunk_(room, s));
     if (keys.length > 0) {
       const rawMap = cache.getAll(keys);
       for (let s = startSeq; s <= currentSeq; s++) {
         const raw = rawMap[keyChunk_(room, s)];
         if (raw) {
-          try {
-            chunks.push(JSON.parse(raw));
-          } catch (err) {}
+          try { chunks.push(JSON.parse(raw)); } catch (err) {}
         }
       }
     }
@@ -583,14 +987,8 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
 
   let signals = [];
   if (baseMap[sigKey]) {
-    try {
-      signals = JSON.parse(baseMap[sigKey]) || [];
-    } catch (e) {
-      signals = [];
-    }
-    if (signals.length > 0) {
-      cache.remove(sigKey);
-    }
+    try { signals = JSON.parse(baseMap[sigKey]) || []; } catch (e) { signals = []; }
+    if (signals.length > 0) cache.remove(sigKey);
   }
 
   let users;
@@ -613,9 +1011,6 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
   };
 }
 
-/**
- * Remove user from room presence list.
- */
 function leaveRoom(roomId, clientId) {
   const room = sanitizeRoomId_(roomId);
   const cid = sanitizeId_(clientId);
@@ -656,6 +1051,57 @@ function sha256Hex_(text) {
   return hex;
 }
 
+function generateSalt_() {
+  return sha256Hex_(Utilities.getUuid() + ':' + Date.now() + ':' + Math.random()).slice(0, 24);
+}
+
+function generate6DigitPin_() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function hashUserPassword_(password, salt) {
+  return sha256Hex_('st_user_pw:' + String(salt) + ':' + String(password) + ':' + getServerSecret_());
+}
+
+function makeUserAuthToken_(username, passwordHash) {
+  return sha256Hex_('st_auth:' + normalizeUsername_(username) + ':' + String(passwordHash) + ':' + getServerSecret_()).slice(0, 40);
+}
+
+function getAuthenticatedUser_(username, authToken) {
+  if (!username || !authToken) return null;
+  try {
+    const sheet = getUsersSheet_();
+    const user = findUserRow_(sheet, username);
+    if (!user) return null;
+    const expected = makeUserAuthToken_(user.username, user.passwordHash);
+    if (String(authToken) !== expected) return null;
+    return user;
+  } catch (e) {
+    return null;
+  }
+}
+
+function sendPinEmail_(toEmail, subject, body) {
+  MailApp.sendEmail({
+    to: toEmail,
+    subject: subject,
+    body: body,
+    name: 'ServTalk Security'
+  });
+}
+
+function maskEmail_(email) {
+  const parts = String(email || '').split('@');
+  if (parts.length !== 2) return email;
+  const local = parts[0];
+  const masked = local.length <= 2 ? (local[0] + '*') : (local.slice(0, 2) + '***');
+  return masked + '@' + parts[1];
+}
+
+function isValidEmail_(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
 function hashPassword_(password) {
   return sha256Hex_('servtalk_pw:' + String(password));
 }
@@ -664,8 +1110,11 @@ function hashHostKey_(ownerKey) {
   return sha256Hex_('servtalk_host:' + String(ownerKey));
 }
 
-function isRoomHost_(roomObj, cid, ownerKey) {
+function isRoomHost_(roomObj, cid, ownerKey, authedUsername) {
   if (!roomObj) return false;
+  if (roomObj.hostUsername && authedUsername && normalizeUsername_(roomObj.hostUsername) === normalizeUsername_(authedUsername)) {
+    return true;
+  }
   if (roomObj.hostKeyHash && ownerKey && hashHostKey_(ownerKey) === roomObj.hostKeyHash) {
     return true;
   }
@@ -697,7 +1146,6 @@ function getRoomsMap_() {
   if (!map || typeof map !== 'object') {
     map = {};
   }
-  // Remove legacy default 'main' room if present
   if (Object.prototype.hasOwnProperty.call(map, 'main')) {
     delete map.main;
     props.setProperty(PROP_ROOMS_KEY, JSON.stringify(map));
@@ -709,28 +1157,24 @@ function saveRoomsMap_(map) {
   PropertiesService.getScriptProperties().setProperty(PROP_ROOMS_KEY, JSON.stringify(map));
 }
 
-function keyMeta_(room) {
-  return 'st:' + room + ':meta';
-}
+function keyMeta_(room) { return 'st:' + room + ':meta'; }
+function keyChunk_(room, seq) { return 'st:' + room + ':c:' + seq; }
+function keyUsers_(room) { return 'st:' + room + ':users'; }
+function keySignal_(room, clientId) { return 'st:' + room + ':sig:' + clientId; }
+function keyPending_(room) { return 'st:' + room + ':pending'; }
+function keyApproved_(room) { return 'st:' + room + ':approved'; }
+function keyRegPin_(username) { return 'st:regpin:' + normalizeUsername_(username); }
+function keyResetPin_(username) { return 'st:resetpin:' + normalizeUsername_(username); }
 
-function keyChunk_(room, seq) {
-  return 'st:' + room + ':c:' + seq;
-}
-
-function keyUsers_(room) {
-  return 'st:' + room + ':users';
-}
-
-function keySignal_(room, clientId) {
-  return 'st:' + room + ':sig:' + clientId;
-}
-
-function keyPending_(room) {
-  return 'st:' + room + ':pending';
-}
-
-function keyApproved_(room) {
-  return 'st:' + room + ':approved';
+function getRoomMeta_(cache, room) {
+  const raw = cache.get(keyMeta_(room));
+  if (!raw) return { seq: 0, updatedAt: 0 };
+  try {
+    const parsed = JSON.parse(raw);
+    return { seq: Number(parsed.seq) || 0, updatedAt: Number(parsed.updatedAt) || 0 };
+  } catch (err) {
+    return { seq: 0, updatedAt: 0 };
+  }
 }
 
 function getPendingMap_(cache, room) {
@@ -777,36 +1221,15 @@ function getPendingList_(cache, room) {
 function isMemberApproved_(cache, room, cid) {
   const raw = cache.get(keyApproved_(room));
   if (!raw) return false;
-  try {
-    const map = JSON.parse(raw) || {};
-    return !!map[cid];
-  } catch (e) {
-    return false;
-  }
+  try { return !!(JSON.parse(raw) || {})[cid]; } catch (e) { return false; }
 }
 
 function markMemberApproved_(cache, room, cid) {
   let map = {};
   const raw = cache.get(keyApproved_(room));
-  if (raw) {
-    try { map = JSON.parse(raw) || {}; } catch (e) { map = {}; }
-  }
+  if (raw) { try { map = JSON.parse(raw) || {}; } catch (e) { map = {}; } }
   map[cid] = Date.now();
   cache.put(keyApproved_(room), JSON.stringify(map), APPROVED_TTL_SEC);
-}
-
-function getRoomMeta_(cache, room) {
-  const raw = cache.get(keyMeta_(room));
-  if (!raw) return { seq: 0, updatedAt: 0 };
-  try {
-    const parsed = JSON.parse(raw);
-    return {
-      seq: Number(parsed.seq) || 0,
-      updatedAt: Number(parsed.updatedAt) || 0
-    };
-  } catch (err) {
-    return { seq: 0, updatedAt: 0 };
-  }
 }
 
 function updateUserPresence_(cache, room, clientId, userName, speakingOrNull, now) {
@@ -816,9 +1239,7 @@ function updateUserPresence_(cache, room, clientId, userName, speakingOrNull, no
 
 function updateUserPresenceFromRaw_(cache, usersKey, raw, clientId, userName, speakingOrNull, now) {
   let map = {};
-  if (raw) {
-    try { map = JSON.parse(raw) || {}; } catch (err) { map = {}; }
-  }
+  if (raw) { try { map = JSON.parse(raw) || {}; } catch (err) { map = {}; } }
 
   const prev = map[clientId] || {};
   const speaking = (speakingOrNull === null || speakingOrNull === undefined)
@@ -840,15 +1261,9 @@ function updateUserPresenceFromRaw_(cache, usersKey, raw, clientId, userName, sp
     const id = ids[i];
     const u = map[id];
     if (u && (now - (u.lastSeen || 0) <= USER_STALE_MS)) {
-      if (u.speaking && (now - (u.speakingAt || 0) > 6000)) {
-        u.speaking = false;
-      }
+      if (u.speaking && (now - (u.speakingAt || 0) > 6000)) u.speaking = false;
       pruned[id] = u;
-      list.push({
-        id: u.id,
-        name: u.name,
-        speaking: !!u.speaking
-      });
+      list.push({ id: u.id, name: u.name, speaking: !!u.speaking });
     }
   }
 
@@ -878,9 +1293,17 @@ function parseActiveUsersFromRaw_(raw, now) {
   }
 }
 
+function normalizeUsername_(val) {
+  return String(val || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 24);
+}
+
+function sanitizeUsername_(val) {
+  return String(val || '').trim().replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24);
+}
+
 function sanitizeRoomId_(val) {
-  const cleaned = String(val || 'main').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  return cleaned || 'main';
+  const cleaned = String(val || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  return cleaned;
 }
 
 function sanitizeId_(val) {
