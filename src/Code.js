@@ -1,17 +1,20 @@
 /**
  * ServTalk - Google Apps Script Live Voice Push-to-Talk Server
  *
- * Uses CacheService as a low-latency shared audio relay buffer so everyone
- * connected to the Web App hears whoever presses the microphone button.
+ * - Persistent Room Registry & Password Auth: PropertiesService (ScriptProperties)
+ * - Low-Latency Audio Relay, Presence & WebRTC Signaling: CacheService + LockService
  */
 
-const CHUNK_TTL_SEC = 60;       // Keep audio chunks for 60s
-const META_TTL_SEC = 3600;      // Keep room sequence metadata for 1 hour
-const USERS_TTL_SEC = 300;      // Keep room presence list for 5 minutes
-const SIGNAL_TTL_SEC = 45;      // Keep WebRTC signaling messages for 45s
-const USER_STALE_MS = 15000;    // Consider user offline after 15s without poll
-const MAX_CATCHUP_CHUNKS = 6;   // Max chunks returned per poll
+const CHUNK_TTL_SEC = 60;        // Keep audio chunks for 60s
+const META_TTL_SEC = 3600;       // Keep room sequence metadata for 1 hour
+const USERS_TTL_SEC = 300;       // Keep room presence list for 5 minutes
+const SIGNAL_TTL_SEC = 45;       // Keep WebRTC signaling messages for 45s
+const USER_STALE_MS = 15000;     // Consider user offline after 15s without poll
+const MAX_CATCHUP_CHUNKS = 6;    // Max chunks returned per poll
 const MAX_CHUNK_B64_LEN = 95000; // Stay safely under CacheService 100KB limit
+
+const PROP_ROOMS_KEY = 'SERVTALK_ROOMS_V1';
+const PROP_SECRET_KEY = 'SERVTALK_SERVER_SECRET';
 
 /**
  * Web App entry point (serves HTML UI by default, or JSON API when ?action=... is provided).
@@ -19,16 +22,13 @@ const MAX_CHUNK_B64_LEN = 95000; // Stay safely under CacheService 100KB limit
 function doGet(e) {
   const params = (e && e.parameter) ? e.parameter : {};
 
-  // JSON API mode (for external HTTPS frontend such as GitHub Pages / Netlify / localhost)
   if (params.action) {
     return jsonResponse_(handleApiAction_(params.action, params));
   }
 
-  const rawRoom = params.room ? String(params.room) : 'main';
-  const room = sanitizeRoomId_(rawRoom);
-
+  const rawRoom = params.room ? String(params.room) : '';
   const template = HtmlService.createTemplateFromFile('Index');
-  template.initialRoom = room;
+  template.initialRoom = rawRoom ? sanitizeRoomId_(rawRoom) : '';
 
   return template
     .evaluate()
@@ -53,8 +53,12 @@ function doPost(e) {
 
 function handleApiAction_(action, data) {
   switch (String(action)) {
+    case 'rooms':
+      return listRooms();
+    case 'createRoom':
+      return createRoom(data);
     case 'join':
-      return joinRoom(data.roomId || data.room, data.clientId, data.userName);
+      return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password);
     case 'push':
       return pushAudioChunk(data);
     case 'poll':
@@ -63,14 +67,16 @@ function handleApiAction_(action, data) {
         data.clientId,
         data.userName,
         data.lastSeq,
-        data.shouldUpdatePresence === true || data.shouldUpdatePresence === '1' || data.shouldUpdatePresence === 'true'
+        data.shouldUpdatePresence === true || data.shouldUpdatePresence === '1' || data.shouldUpdatePresence === 'true',
+        data.roomToken
       );
     case 'speaking':
       return setSpeakingState(
         data.roomId || data.room,
         data.clientId,
         data.userName,
-        data.speaking === true || data.speaking === '1' || data.speaking === 'true'
+        data.speaking === true || data.speaking === '1' || data.speaking === 'true',
+        data.roomToken
       );
     case 'leave':
       return leaveRoom(data.roomId || data.room, data.clientId);
@@ -87,27 +93,151 @@ function jsonResponse_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+/* ==================== Room Management & Auth ==================== */
+
 /**
- * Join a voice room and receive the latest sequence number + active users.
+ * List all available rooms along with current online user counts.
  */
-function joinRoom(roomId, clientId, userName) {
-  const room = sanitizeRoomId_(roomId);
-  const cid = sanitizeId_(clientId);
-  const name = sanitizeName_(userName);
+function listRooms() {
+  const roomsMap = getRoomsMap_();
+  const roomIds = Object.keys(roomsMap);
   const cache = CacheService.getScriptCache();
   const now = Date.now();
 
+  const userKeys = roomIds.map(function (id) { return keyUsers_(id); });
+  const usersCacheMap = userKeys.length > 0 ? cache.getAll(userKeys) : {};
+
+  const rooms = roomIds.map(function (id) {
+    const r = roomsMap[id];
+    const activeUsers = parseActiveUsersFromRaw_(usersCacheMap[keyUsers_(id)], now);
+    return {
+      id: r.id,
+      name: r.name,
+      hasPassword: !!r.hasPassword,
+      onlineCount: activeUsers.length,
+      createdAt: r.createdAt || 0
+    };
+  });
+
+  // Sort: 'main' first, then newest created
+  rooms.sort(function (a, b) {
+    if (a.id === 'main') return -1;
+    if (b.id === 'main') return 1;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+
+  return { ok: true, rooms: rooms, serverTime: now };
+}
+
+/**
+ * Create a new room with a name and optional/required password.
+ */
+function createRoom(payload) {
+  const rawName = payload && payload.roomName ? String(payload.roomName).trim() : '';
+  const password = payload && payload.password !== undefined ? String(payload.password).trim() : '';
+  const createdBy = sanitizeName_(payload && payload.userName ? payload.userName : 'User');
+
+  const cleanName = rawName.replace(/[<>]/g, '').slice(0, 40);
+  if (!cleanName) {
+    return { ok: false, error: 'กรุณากรอกชื่อห้อง' };
+  }
+  if (password.length > 50) {
+    return { ok: false, error: 'รหัสห้องยาวเกินไป (สูงสุด 50 ตัวอักษร)' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) {
+    return { ok: false, error: 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่' };
+  }
+
+  try {
+    const roomsMap = getRoomsMap_();
+    const lowerName = cleanName.toLowerCase();
+    const existingIds = Object.keys(roomsMap);
+    for (let i = 0; i < existingIds.length; i++) {
+      if (String(roomsMap[existingIds[i]].name || '').toLowerCase() === lowerName) {
+        return { ok: false, error: 'มีชื่อห้อง "' + cleanName + '" อยู่แล้ว กรุณาใช้ชื่ออื่น' };
+      }
+    }
+
+    // Generate clean room ID
+    let slug = cleanName.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase().slice(0, 14);
+    let roomId = slug && !roomsMap[slug] ? slug : ('r_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-3));
+    while (roomsMap[roomId]) {
+      roomId = 'r_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    const hasPassword = password.length > 0;
+    const passHash = hasPassword ? hashPassword_(password) : '';
+
+    const roomObj = {
+      id: roomId,
+      name: cleanName,
+      hasPassword: hasPassword,
+      passHash: passHash,
+      createdBy: createdBy,
+      createdAt: Date.now()
+    };
+
+    roomsMap[roomId] = roomObj;
+    saveRoomsMap_(roomsMap);
+
+    const token = makeRoomToken_(roomId, passHash);
+    return {
+      ok: true,
+      room: {
+        id: roomObj.id,
+        name: roomObj.name,
+        hasPassword: roomObj.hasPassword,
+        onlineCount: 0
+      },
+      roomToken: token
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Join a voice room (verifies room password if protected) and return roomToken + current state.
+ */
+function joinRoom(roomId, clientId, userName, password) {
+  const room = sanitizeRoomId_(roomId);
+  const cid = sanitizeId_(clientId);
+  const name = sanitizeName_(userName);
+  const passStr = password !== undefined && password !== null ? String(password).trim() : '';
+
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  if (!roomObj) {
+    return { ok: false, error: 'ไม่พบห้องที่เลือก กรุณารีเฟรชรายชื่อห้อง' };
+  }
+
+  if (roomObj.hasPassword) {
+    if (!passStr || hashPassword_(passStr) !== roomObj.passHash) {
+      return { ok: false, error: 'รหัสห้องไม่ถูกต้อง' };
+    }
+  }
+
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
   const meta = getRoomMeta_(cache, room);
   const users = updateUserPresence_(cache, room, cid, name, false, now);
+  const token = makeRoomToken_(room, roomObj.passHash || '');
 
   return {
     ok: true,
     roomId: room,
+    roomName: roomObj.name,
+    hasPassword: !!roomObj.hasPassword,
+    roomToken: token,
     seq: meta.seq,
     users: users,
     serverTime: now
   };
 }
+
+/* ==================== Voice Relay & WebRTC Signaling ==================== */
 
 /**
  * Upload an encoded audio chunk (G.711 u-law base64) to broadcast to the room.
@@ -123,9 +253,13 @@ function pushAudioChunk(payload) {
   }
 
   const room = sanitizeRoomId_(payload.roomId);
+  if (!verifyRoomToken_(room, payload.roomToken)) {
+    return { ok: false, error: 'Unauthorized room access' };
+  }
+
   const cid = sanitizeId_(payload.clientId);
   const name = sanitizeName_(payload.senderName);
-  const sampleRate = Number(payload.sampleRate) || 12000;
+  const sampleRate = Number(payload.sampleRate) || 8000;
   const speaking = payload.speaking !== false;
   const isFinal = payload.isFinal === true;
 
@@ -152,11 +286,8 @@ function pushAudioChunk(payload) {
       ts: now
     };
 
-    const metaKey = keyMeta_(room);
-    const chunkKey = keyChunk_(room, nextSeq);
-
-    cache.put(chunkKey, JSON.stringify(chunkObj), CHUNK_TTL_SEC);
-    cache.put(metaKey, JSON.stringify({ seq: nextSeq, updatedAt: now }), META_TTL_SEC);
+    cache.put(keyChunk_(room, nextSeq), JSON.stringify(chunkObj), CHUNK_TTL_SEC);
+    cache.put(keyMeta_(room), JSON.stringify({ seq: nextSeq, updatedAt: now }), META_TTL_SEC);
   } finally {
     lock.releaseLock();
   }
@@ -171,10 +302,14 @@ function pushAudioChunk(payload) {
 }
 
 /**
- * Update a user's speaking indicator (e.g., when releasing the mic button).
+ * Update a user's speaking indicator.
  */
-function setSpeakingState(roomId, clientId, userName, speaking) {
+function setSpeakingState(roomId, clientId, userName, speaking, roomToken) {
   const room = sanitizeRoomId_(roomId);
+  if (!verifyRoomToken_(room, roomToken)) {
+    return { ok: false, error: 'Unauthorized room access' };
+  }
+
   const cid = sanitizeId_(clientId);
   const name = sanitizeName_(userName);
   const cache = CacheService.getScriptCache();
@@ -192,6 +327,10 @@ function sendSignal(payload) {
     return { ok: false, error: 'Invalid signal payload' };
   }
   const room = sanitizeRoomId_(payload.roomId || payload.room);
+  if (!verifyRoomToken_(room, payload.roomToken)) {
+    return { ok: false, error: 'Unauthorized room access' };
+  }
+
   const fromId = sanitizeId_(payload.fromId);
   const toId = sanitizeId_(payload.toId);
   const sigKey = keySignal_(room, toId);
@@ -226,10 +365,13 @@ function sendSignal(payload) {
 
 /**
  * Poll for any new audio chunks after lastSeq, pending WebRTC signals, and room presence.
- * Uses batched cache.getAll() to minimize GAS latency.
  */
-function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
+function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roomToken) {
   const room = sanitizeRoomId_(roomId);
+  if (!verifyRoomToken_(room, roomToken)) {
+    return { ok: false, error: 'Unauthorized room access' };
+  }
+
   const cid = sanitizeId_(clientId);
   const name = sanitizeName_(userName);
   const prevSeq = Math.max(0, Number(lastSeq) || 0);
@@ -240,7 +382,6 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
   const usersKey = keyUsers_(room);
   const sigKey = keySignal_(room, cid);
 
-  // Single batched cache read for meta, users, and pending signals
   const baseMap = cache.getAll([metaKey, usersKey, sigKey]);
 
   let currentSeq = 0;
@@ -250,7 +391,6 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
     } catch (e) {}
   }
 
-  // Fetch missing audio chunks in one batched getAll call
   const chunks = [];
   if (currentSeq > prevSeq) {
     const startSeq = Math.max(prevSeq + 1, currentSeq - MAX_CATCHUP_CHUNKS + 1);
@@ -271,7 +411,6 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
     }
   }
 
-  // Pop pending WebRTC signals for this client
   let signals = [];
   if (baseMap[sigKey]) {
     try {
@@ -318,13 +457,75 @@ function leaveRoom(roomId, clientId) {
       delete map[cid];
       cache.put(usersKey, JSON.stringify(map), USERS_TTL_SEC);
     }
-  } catch (err) {
-    // Ignore
-  }
+  } catch (err) {}
   return { ok: true };
 }
 
 /* ==================== Internal Helpers ==================== */
+
+function getServerSecret_() {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty(PROP_SECRET_KEY);
+  if (!secret) {
+    secret = Utilities.getUuid() + '_' + Date.now();
+    props.setProperty(PROP_SECRET_KEY, secret);
+  }
+  return secret;
+}
+
+function sha256Hex_(text) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const v = (bytes[i] + 256) % 256;
+    hex += (v < 16 ? '0' : '') + v.toString(16);
+  }
+  return hex;
+}
+
+function hashPassword_(password) {
+  return sha256Hex_('servtalk_pw:' + String(password));
+}
+
+function makeRoomToken_(roomId, passHash) {
+  return sha256Hex_(getServerSecret_() + ':' + roomId + ':' + (passHash || '')).slice(0, 32);
+}
+
+function verifyRoomToken_(roomId, token) {
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[roomId];
+  if (!roomObj) return false;
+  if (!roomObj.hasPassword) return true;
+  if (!token) return false;
+  return String(token) === makeRoomToken_(roomId, roomObj.passHash || '');
+}
+
+function getRoomsMap_() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty(PROP_ROOMS_KEY);
+  let map = null;
+  if (raw) {
+    try { map = JSON.parse(raw); } catch (e) { map = null; }
+  }
+  if (!map || typeof map !== 'object') {
+    map = {
+      main: {
+        id: 'main',
+        name: 'ห้องหลัก (Main)',
+        hasPassword: false,
+        passHash: '',
+        createdBy: 'System',
+        createdAt: Date.now()
+      }
+    };
+    props.setProperty(PROP_ROOMS_KEY, JSON.stringify(map));
+  }
+  return map;
+}
+
+function saveRoomsMap_(map) {
+  PropertiesService.getScriptProperties().setProperty(PROP_ROOMS_KEY, JSON.stringify(map));
+}
 
 function keyMeta_(room) {
   return 'st:' + room + ':meta';
@@ -364,11 +565,7 @@ function updateUserPresence_(cache, room, clientId, userName, speakingOrNull, no
 function updateUserPresenceFromRaw_(cache, usersKey, raw, clientId, userName, speakingOrNull, now) {
   let map = {};
   if (raw) {
-    try {
-      map = JSON.parse(raw) || {};
-    } catch (err) {
-      map = {};
-    }
+    try { map = JSON.parse(raw) || {}; } catch (err) { map = {}; }
   }
 
   const prev = map[clientId] || {};
@@ -384,7 +581,6 @@ function updateUserPresenceFromRaw_(cache, usersKey, raw, clientId, userName, sp
     speakingAt: speaking ? now : (prev.speakingAt || 0)
   };
 
-  // Prune stale users
   const pruned = {};
   const list = [];
   const ids = Object.keys(map);

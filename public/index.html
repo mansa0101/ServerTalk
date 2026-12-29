@@ -9,10 +9,11 @@
       --bg: #0b1120;
       --surface: #131c31;
       --surface-2: #1c2842;
-      --border: rgba(148, 163, 184, 0.16);
+      --border: rgba(148, 163, 184, 0.18);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --accent-dark: #0284c7;
       --green: #22c55e;
       --red: #ef4444;
       --amber: #f59e0b;
@@ -33,15 +34,20 @@
       overflow-x: hidden;
     }
 
+    .hidden {
+      display: none !important;
+    }
+
     .app {
       max-width: 480px;
       margin: 0 auto;
-      padding: 16px 16px 28px;
+      padding: 18px 16px 28px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
 
+    /* Header */
     .header {
       display: flex;
       align-items: center;
@@ -56,8 +62,8 @@
     }
 
     .logo {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
       border-radius: 12px;
       background: linear-gradient(135deg, #0ea5e9, #6366f1);
       display: grid;
@@ -65,13 +71,14 @@
       font-weight: 800;
       font-size: 18px;
       box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+      flex-shrink: 0;
     }
 
     .brand-title {
       font-size: 18px;
       font-weight: 700;
       letter-spacing: 0.2px;
-      line-height: 1.1;
+      line-height: 1.15;
     }
 
     .brand-sub {
@@ -121,6 +128,231 @@
       background: var(--red);
     }
 
+    /* Card */
+    .card {
+      background: rgba(19, 28, 49, 0.9);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+
+    /* Login View */
+    .login-hero {
+      text-align: center;
+      padding: 14px 8px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .login-hero .logo {
+      width: 56px;
+      height: 56px;
+      font-size: 24px;
+      border-radius: 16px;
+    }
+
+    .login-title {
+      font-size: 22px;
+      font-weight: 800;
+      margin: 2px 0 0;
+    }
+
+    .login-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .field {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .input, .select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      padding: 11px 13px;
+      font-size: 15px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    .password-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .password-wrap .input {
+      padding-right: 44px;
+    }
+
+    .eye-btn {
+      position: absolute;
+      right: 8px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 16px;
+      cursor: pointer;
+      padding: 6px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.3);
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.1);
+      cursor: pointer;
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-ghost {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-logout {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .alert-box {
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.4;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+
+    .alert-box.success {
+      background: rgba(34, 197, 94, 0.15);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      margin: 2px 0;
+    }
+
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Room Header Bar */
+    .room-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .room-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .room-name-display {
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .room-user-display {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Unlock Banner */
     .unlock-banner {
       background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(234, 88, 12, 0.15));
       border: 1px solid rgba(245, 158, 11, 0.45);
@@ -131,10 +363,6 @@
       justify-content: space-between;
       gap: 10px;
       cursor: pointer;
-    }
-
-    .unlock-banner.hidden {
-      display: none;
     }
 
     .unlock-text {
@@ -154,66 +382,7 @@
       cursor: pointer;
     }
 
-    .card {
-      background: rgba(19, 28, 49, 0.88);
-      backdrop-filter: blur(10px);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 14px;
-    }
-
-    .row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .field {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field label {
-      font-size: 11px;
-      color: var(--muted);
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-    }
-
-    .input {
-      width: 100%;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      color: var(--text);
-      padding: 9px 11px;
-      font-size: 14px;
-      outline: none;
-    }
-
-    .input:focus {
-      border-color: var(--accent);
-    }
-
-    .btn-small {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .btn-small:active {
-      transform: scale(0.97);
-    }
-
+    /* PTT Stage */
     .live-stage {
       display: flex;
       flex-direction: column;
@@ -234,13 +403,8 @@
       text-align: center;
     }
 
-    .speaking-status.active {
-      color: #4ade80;
-    }
-
-    .speaking-status.transmitting {
-      color: #f87171;
-    }
+    .speaking-status.active { color: #4ade80; }
+    .speaking-status.transmitting { color: #f87171; }
 
     .ptt-wrap {
       position: relative;
@@ -451,103 +615,168 @@
       border-bottom: 1px dashed rgba(148, 163, 184, 0.1);
     }
 
-    .log-item:last-child {
-      border-bottom: none;
-    }
+    .log-item:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="header">
-      <div class="brand">
+
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <section id="loginView">
+      <div class="login-hero">
         <div class="logo">ST</div>
-        <div>
-          <div class="brand-title">ServTalk</div>
-          <div class="brand-sub">Ultra-Low-Latency Voice</div>
+        <h1 class="login-title">ServTalk</h1>
+        <p class="login-sub">เข้าสู่ระบบเลือกห้องสนทนาเสียงแบบเรียลไทม์</p>
+      </div>
+
+      <div class="card" style="margin-top: 10px;">
+        <div class="form-stack">
+          <div id="loginAlert" class="alert-box hidden"></div>
+
+          <div class="field">
+            <label for="loginNameInput">ชื่อผู้ใช้งานของคุณ</label>
+            <input id="loginNameInput" class="input" type="text" maxlength="24" placeholder="กรอกชื่อที่ต้องการแสดง" />
+          </div>
+
+          <!-- JOIN EXISTING ROOM FORM -->
+          <div id="joinForm" class="form-stack">
+            <div class="field">
+              <div class="field-header">
+                <label for="roomSelect">เลือกห้องสนทนา</label>
+                <button id="refreshRoomsBtn" type="button" class="btn-ghost">🔄 รีเฟรชห้อง</button>
+              </div>
+              <select id="roomSelect" class="select">
+                <option value="">กำลังโหลดรายชื่อห้อง...</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="loginPasswordInput">รหัสห้อง (Room Password)</label>
+              <div class="password-wrap">
+                <input id="loginPasswordInput" class="input" type="password" maxlength="50" placeholder="กรอกรหัสห้อง" />
+                <button id="toggleLoginPwBtn" type="button" class="eye-btn" aria-label="แสดงรหัสผ่าน">👁️</button>
+              </div>
+            </div>
+
+            <button id="loginSubmitBtn" type="button" class="btn-primary">🎙️ เข้าสู่ห้องสนทนา</button>
+
+            <div class="divider">หรือ</div>
+
+            <button id="showCreateRoomBtn" type="button" class="btn-secondary">➕ สร้างห้องใหม่</button>
+          </div>
+
+          <!-- CREATE NEW ROOM FORM -->
+          <div id="createForm" class="form-stack hidden">
+            <div class="field">
+              <label for="newRoomNameInput">ชื่อห้องใหม่</label>
+              <input id="newRoomNameInput" class="input" type="text" maxlength="40" placeholder="เช่น ห้องประชุมทีม A, ฝ่ายปฏิบัติการ" />
+            </div>
+
+            <div class="field">
+              <label for="newRoomPasswordInput">ตั้งรหัสห้อง (Password)</label>
+              <div class="password-wrap">
+                <input id="newRoomPasswordInput" class="input" type="password" maxlength="50" placeholder="ตั้งรหัสผ่านสำหรับเข้าห้อง (เว้นว่างได้ถ้าเปิดสาธารณะ)" />
+                <button id="toggleNewPwBtn" type="button" class="eye-btn" aria-label="แสดงรหัสผ่าน">👁️</button>
+              </div>
+            </div>
+
+            <button id="createSubmitBtn" type="button" class="btn-primary">✅ สร้างห้องและเข้าใช้งานทันที</button>
+            <button id="backToJoinBtn" type="button" class="btn-secondary">← กลับไปหน้าเลือกห้อง</button>
+          </div>
         </div>
       </div>
-      <div class="status-group">
-        <div id="statusPill" class="status-pill">
-          <span class="status-dot"></span>
-          <span id="statusText">กำลังเชื่อมต่อ...</span>
-        </div>
-        <div id="modePill" class="status-pill">☁️ GAS Relay</div>
-      </div>
-    </div>
+    </section>
 
-    <div id="unlockBanner" class="unlock-banner">
-      <div class="unlock-text">
-        <strong>แตะเพื่อเปิดเสียงลำโพง</strong><br />
-        เบราว์เซอร์มือถือต้องแตะหน้าจอก่อนจึงจะได้ยินเสียงคนอื่น
-      </div>
-      <button type="button" class="unlock-btn">เปิดเสียง</button>
-    </div>
-
-    <div class="card">
-      <div class="row">
-        <div class="field">
-          <label for="nameInput">ชื่อของคุณ</label>
-          <input id="nameInput" class="input" type="text" maxlength="24" placeholder="ชื่อผู้พูด" />
+    <!-- ==================== VOICE ROOM SCREEN ==================== -->
+    <section id="roomView" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="header">
+        <div class="brand">
+          <div class="logo">ST</div>
+          <div>
+            <div class="brand-title">ServTalk</div>
+            <div class="brand-sub">Ultra-Low-Latency Voice</div>
+          </div>
         </div>
-        <div class="field" style="max-width: 130px;">
-          <label for="roomInput">ห้อง (Room)</label>
-          <input id="roomInput" class="input" type="text" maxlength="24" value="main" />
-        </div>
-        <div style="align-self: flex-end;">
-          <button id="switchRoomBtn" type="button" class="btn-small">เข้าห้อง</button>
+        <div class="status-group">
+          <div id="statusPill" class="status-pill">
+            <span class="status-dot"></span>
+            <span id="statusText">กำลังเชื่อมต่อ...</span>
+          </div>
+          <div id="modePill" class="status-pill">☁️ GAS Relay</div>
         </div>
       </div>
-    </div>
 
-    <div class="card live-stage">
-      <div id="speakingStatus" class="speaking-status">พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด</div>
-
-      <div id="pttWrap" class="ptt-wrap">
-        <div id="pttRing" class="ptt-ring"></div>
-        <button id="pttBtn" type="button" class="ptt-btn" aria-label="กดค้างเพื่อพูด">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/>
-          </svg>
-          <span id="pttLabel" class="ptt-label">กดค้างเพื่อพูด</span>
-        </button>
+      <div id="unlockBanner" class="unlock-banner hidden">
+        <div class="unlock-text">
+          <strong>แตะเพื่อเปิดเสียงลำโพง</strong><br />
+          เบราว์เซอร์มือถือต้องแตะหน้าจอก่อนจึงจะได้ยินเสียงคนอื่น
+        </div>
+        <button type="button" class="unlock-btn">เปิดเสียง</button>
       </div>
 
-      <div class="ptt-hint">กดปุ่มไมค์ค้างไว้ หรือกดปุ่ม <b>Space</b> บนคีย์บอร์ด (ระบบจะใช้ P2P เสียงสด ~0.1 วิ อัตโนมัติ)</div>
-
-      <div class="controls-grid">
-        <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
-        <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
-        <button id="loopbackBtn" type="button" class="toggle-btn">🔁 ทดสอบเสียงตัวเอง</button>
-        <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
+      <!-- Current Room Info + Logout -->
+      <div class="card">
+        <div class="room-bar">
+          <div class="room-meta">
+            <div id="currentRoomTitle" class="room-name-display">ห้องหลัก (Main)</div>
+            <div id="currentUserSub" class="room-user-display">ชื่อผู้พูด: -</div>
+          </div>
+          <button id="logoutBtn" type="button" class="btn-logout">🚪 ออกจากห้อง</button>
+        </div>
       </div>
 
-      <div class="vol-row">
-        <span>ระดับเสียง</span>
-        <input id="volumeSlider" type="range" min="0" max="200" value="100" />
-        <span id="volumeVal" style="text-align:right; min-width:36px;">100%</span>
-      </div>
-    </div>
+      <!-- PTT Stage -->
+      <div class="card live-stage">
+        <div id="speakingStatus" class="speaking-status">พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด</div>
 
-    <div class="card">
-      <div class="section-title">
-        <span>ผู้ใช้งานในห้อง</span>
-        <span id="userCount">0 คน</span>
-      </div>
-      <div id="userChips" class="user-chips">
-        <span style="font-size:12px; color:var(--muted);">กำลังโหลด...</span>
-      </div>
-    </div>
+        <div id="pttWrap" class="ptt-wrap">
+          <div id="pttRing" class="ptt-ring"></div>
+          <button id="pttBtn" type="button" class="ptt-btn" aria-label="กดค้างเพื่อพูด">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/>
+            </svg>
+            <span id="pttLabel" class="ptt-label">กดค้างเพื่อพูด</span>
+          </button>
+        </div>
 
-    <div class="card">
-      <div class="section-title">
-        <span>ประวัติการสื่อสาร</span>
-        <span id="roomBadge">Room: main</span>
+        <div class="ptt-hint">กดปุ่มไมค์ค้างไว้ หรือกดปุ่ม <b>Space</b> บนคีย์บอร์ด (ระบบจะใช้ P2P เสียงสด ~0.1 วิ อัตโนมัติ)</div>
+
+        <div class="controls-grid">
+          <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
+          <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
+          <button id="loopbackBtn" type="button" class="toggle-btn">🔁 ทดสอบเสียงตัวเอง</button>
+          <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
+        </div>
+
+        <div class="vol-row">
+          <span>ระดับเสียง</span>
+          <input id="volumeSlider" type="range" min="0" max="200" value="100" />
+          <span id="volumeVal" style="text-align:right; min-width:36px;">100%</span>
+        </div>
       </div>
-      <div id="logList" class="log-list"></div>
-    </div>
+
+      <!-- Online Users -->
+      <div class="card">
+        <div class="section-title">
+          <span>ผู้ใช้งานในห้อง</span>
+          <span id="userCount">0 คน</span>
+        </div>
+        <div id="userChips" class="user-chips">
+          <span style="font-size:12px; color:var(--muted);">กำลังโหลด...</span>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="card">
+        <div class="section-title">
+          <span>ประวัติการสื่อสาร</span>
+          <span id="roomBadge">Room: main</span>
+        </div>
+        <div id="logList" class="log-list"></div>
+      </div>
+    </section>
   </div>
 
-  <!-- Hidden container for WebRTC remote audio streams -->
   <div id="remoteAudioContainer" style="display:none;"></div>
 
   <script>
@@ -559,12 +788,11 @@
       const GAS_API_URL = urlParams.get('api') ||
         'https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec';
 
-      // Fast GAS Relay tuning (fallback when WebRTC P2P is unavailable)
-      const TARGET_SAMPLE_RATE = 8000;    // 8 kHz G.711 telephony voice (compact & fast)
-      const CHUNK_DURATION_MS = 450;      // Flush every 450ms (cut delay in half!)
+      const TARGET_SAMPLE_RATE = 8000;
+      const CHUNK_DURATION_MS = 450;
       const MIN_CHUNK_SAMPLES = 400;
-      const POLL_FAST_MS = 350;           // Rapid poll when active or signaling
-      const POLL_IDLE_MS = 950;           // Moderate poll when idle
+      const POLL_FAST_MS = 350;
+      const POLL_IDLE_MS = 950;
       const PRESENCE_INTERVAL_MS = 4000;
 
       const RTC_CONFIG = {
@@ -575,7 +803,6 @@
         ]
       };
 
-      // ==================== GAS Fetch Transport (CORS-Free) ====================
       async function gasGet(params) {
         const qs = new URLSearchParams(params).toString();
         const res = await fetch(GAS_API_URL + '?' + qs, {
@@ -598,7 +825,13 @@
       // ==================== State ====================
       const clientId = loadOrCreateClientId();
       let userName = loadOrCreateName();
-      let roomId = sanitizeRoom(urlParams.get('room') || 'main');
+      let roomId = '';
+      let roomName = '';
+      let roomToken = '';
+      let roomHasPassword = false;
+      let availableRooms = [];
+      let inRoom = false;
+
       let lastSeq = 0;
       let isConnected = false;
       let isPolling = false;
@@ -624,21 +857,37 @@
       let flushTimer = null;
       let activeUploads = 0;
 
-      // WebRTC P2P State: peerId -> { pc, sender, audioEl, connected, pendingIce, remoteDescSet }
       const peers = {};
       let silentTrack = null;
-
       const senderPlayHead = {};
       const activeReceivers = {};
 
       // ==================== DOM ====================
+      const loginView = document.getElementById('loginView');
+      const roomView = document.getElementById('roomView');
+      const loginAlert = document.getElementById('loginAlert');
+      const loginNameInput = document.getElementById('loginNameInput');
+      const joinForm = document.getElementById('joinForm');
+      const createForm = document.getElementById('createForm');
+      const roomSelect = document.getElementById('roomSelect');
+      const refreshRoomsBtn = document.getElementById('refreshRoomsBtn');
+      const loginPasswordInput = document.getElementById('loginPasswordInput');
+      const toggleLoginPwBtn = document.getElementById('toggleLoginPwBtn');
+      const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+      const showCreateRoomBtn = document.getElementById('showCreateRoomBtn');
+      const newRoomNameInput = document.getElementById('newRoomNameInput');
+      const newRoomPasswordInput = document.getElementById('newRoomPasswordInput');
+      const toggleNewPwBtn = document.getElementById('toggleNewPwBtn');
+      const createSubmitBtn = document.getElementById('createSubmitBtn');
+      const backToJoinBtn = document.getElementById('backToJoinBtn');
+
       const statusPill = document.getElementById('statusPill');
       const statusText = document.getElementById('statusText');
       const modePill = document.getElementById('modePill');
       const unlockBanner = document.getElementById('unlockBanner');
-      const nameInput = document.getElementById('nameInput');
-      const roomInput = document.getElementById('roomInput');
-      const switchRoomBtn = document.getElementById('switchRoomBtn');
+      const currentRoomTitle = document.getElementById('currentRoomTitle');
+      const currentUserSub = document.getElementById('currentUserSub');
+      const logoutBtn = document.getElementById('logoutBtn');
       const speakingStatus = document.getElementById('speakingStatus');
       const pttWrap = document.getElementById('pttWrap');
       const pttRing = document.getElementById('pttRing');
@@ -656,9 +905,7 @@
       const roomBadge = document.getElementById('roomBadge');
       const remoteAudioContainer = document.getElementById('remoteAudioContainer');
 
-      nameInput.value = userName;
-      roomInput.value = roomId;
-      roomBadge.textContent = 'Room: ' + roomId;
+      loginNameInput.value = userName;
 
       function loadOrCreateClientId() {
         try {
@@ -686,8 +933,14 @@
         }
       }
 
-      function sanitizeRoom(val) {
-        return String(val || 'main').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'main';
+      function showLoginAlert(msg, isSuccess) {
+        if (!msg) {
+          loginAlert.classList.add('hidden');
+          loginAlert.textContent = '';
+          return;
+        }
+        loginAlert.className = 'alert-box' + (isSuccess ? ' success' : '');
+        loginAlert.textContent = msg;
       }
 
       function addLog(msg) {
@@ -705,6 +958,218 @@
         while (logList.children.length > 25) {
           logList.removeChild(logList.lastChild);
         }
+      }
+
+      // ==================== Login & Room Registry ====================
+      async function loadRoomList(selectRoomId) {
+        refreshRoomsBtn.disabled = true;
+        refreshRoomsBtn.textContent = '⏳ กำลังโหลด...';
+        try {
+          const res = await gasGet({ action: 'rooms' });
+          if (!res || !res.ok || !Array.isArray(res.rooms)) {
+            roomSelect.innerHTML = '<option value="">โหลดรายชื่อห้องไม่สำเร็จ</option>';
+            return;
+          }
+          availableRooms = res.rooms;
+          const prevVal = selectRoomId || roomSelect.value || urlParams.get('room') || '';
+          roomSelect.innerHTML = '';
+
+          if (availableRooms.length === 0) {
+            roomSelect.innerHTML = '<option value="">ยังไม่มีห้อง — กดสร้างห้องใหม่</option>';
+          } else {
+            availableRooms.forEach(function (r) {
+              const opt = document.createElement('option');
+              opt.value = r.id;
+              const lockIcon = r.hasPassword ? '🔒 ' : '🌐 ';
+              opt.textContent = lockIcon + r.name + ' (' + (r.onlineCount || 0) + ' คน)';
+              roomSelect.appendChild(opt);
+            });
+            if (prevVal && availableRooms.some(function (r) { return r.id === prevVal; })) {
+              roomSelect.value = prevVal;
+            }
+          }
+          updatePasswordPlaceholder();
+        } catch (err) {
+          showLoginAlert('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดึงรายชื่อห้องได้');
+        } finally {
+          refreshRoomsBtn.disabled = false;
+          refreshRoomsBtn.textContent = '🔄 รีเฟรชห้อง';
+        }
+      }
+
+      function updatePasswordPlaceholder() {
+        const selected = availableRooms.find(function (r) { return r.id === roomSelect.value; });
+        if (selected && !selected.hasPassword) {
+          loginPasswordInput.placeholder = 'ห้องนี้ไม่ตั้งรหัสผ่าน (เว้นว่างแล้วกดเข้าห้องได้เลย)';
+        } else {
+          loginPasswordInput.placeholder = 'กรอกรหัสห้อง (จำเป็น)';
+        }
+      }
+
+      async function handleLoginSubmit() {
+        showLoginAlert('');
+        const nameVal = loginNameInput.value.trim().slice(0, 24);
+        if (!nameVal) {
+          showLoginAlert('กรุณากรอกชื่อผู้ใช้งานก่อนเข้าห้อง');
+          loginNameInput.focus();
+          return;
+        }
+        const selectedId = roomSelect.value;
+        if (!selectedId) {
+          showLoginAlert('กรุณาเลือกห้องสนทนา หรือกดสร้างห้องใหม่');
+          return;
+        }
+
+        userName = nameVal;
+        try { localStorage.setItem('servtalk_name', userName); } catch (e) {}
+
+        // Unlock AudioContext directly on user button click!
+        ensureAudioContext();
+
+        loginSubmitBtn.disabled = true;
+        loginSubmitBtn.textContent = '⏳ กำลังตรวจสอบและเข้าห้อง...';
+        try {
+          const res = await gasPost({
+            action: 'join',
+            roomId: selectedId,
+            clientId: clientId,
+            userName: userName,
+            password: loginPasswordInput.value
+          });
+          if (!res || !res.ok) {
+            showLoginAlert((res && res.error) ? res.error : 'ไม่สามารถเข้าห้องได้');
+            return;
+          }
+          enterVoiceRoom(res);
+        } catch (err) {
+          showLoginAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+        } finally {
+          loginSubmitBtn.disabled = false;
+          loginSubmitBtn.textContent = '🎙️ เข้าสู่ห้องสนทนา';
+        }
+      }
+
+      async function handleCreateRoomSubmit() {
+        showLoginAlert('');
+        const nameVal = loginNameInput.value.trim().slice(0, 24);
+        if (!nameVal) {
+          showLoginAlert('กรุณากรอกชื่อผู้ใช้งานก่อนสร้างห้อง');
+          loginNameInput.focus();
+          return;
+        }
+        const newName = newRoomNameInput.value.trim();
+        if (!newName) {
+          showLoginAlert('กรุณากรอกชื่อห้องใหม่');
+          newRoomNameInput.focus();
+          return;
+        }
+
+        userName = nameVal;
+        try { localStorage.setItem('servtalk_name', userName); } catch (e) {}
+        ensureAudioContext();
+
+        const newPass = newRoomPasswordInput.value.trim();
+        createSubmitBtn.disabled = true;
+        createSubmitBtn.textContent = '⏳ กำลังสร้างห้อง...';
+        try {
+          const created = await gasPost({
+            action: 'createRoom',
+            roomName: newName,
+            password: newPass,
+            userName: userName
+          });
+          if (!created || !created.ok || !created.room) {
+            showLoginAlert((created && created.error) ? created.error : 'สร้างห้องไม่สำเร็จ');
+            return;
+          }
+
+          // Immediately join the newly created room
+          const joined = await gasPost({
+            action: 'join',
+            roomId: created.room.id,
+            clientId: clientId,
+            userName: userName,
+            password: newPass
+          });
+          if (!joined || !joined.ok) {
+            showLoginAlert((joined && joined.error) ? joined.error : 'สร้างห้องแล้วแต่เข้าห้องไม่สำเร็จ');
+            await loadRoomList(created.room.id);
+            switchLoginMode('join');
+            return;
+          }
+
+          newRoomNameInput.value = '';
+          newRoomPasswordInput.value = '';
+          enterVoiceRoom(joined);
+        } catch (err) {
+          showLoginAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+        } finally {
+          createSubmitBtn.disabled = false;
+          createSubmitBtn.textContent = '✅ สร้างห้องและเข้าใช้งานทันที';
+        }
+      }
+
+      function switchLoginMode(mode) {
+        showLoginAlert('');
+        if (mode === 'create') {
+          joinForm.classList.add('hidden');
+          createForm.classList.remove('hidden');
+          newRoomNameInput.focus();
+        } else {
+          createForm.classList.add('hidden');
+          joinForm.classList.remove('hidden');
+        }
+      }
+
+      function enterVoiceRoom(joinRes) {
+        inRoom = true;
+        roomId = joinRes.roomId;
+        roomName = joinRes.roomName || joinRes.roomId;
+        roomToken = joinRes.roomToken || '';
+        roomHasPassword = !!joinRes.hasPassword;
+        lastSeq = joinRes.seq || 0;
+        lastPresenceUpdate = Date.now();
+        isConnected = true;
+
+        loginPasswordInput.value = '';
+        loginView.classList.add('hidden');
+        roomView.classList.remove('hidden');
+
+        currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : '🌐 ') + roomName;
+        currentUserSub.textContent = 'ผู้พูด: ' + userName;
+        roomBadge.textContent = 'Room: ' + roomName;
+        logList.innerHTML = '';
+
+        setConnectionStatus('online', 'ออนไลน์');
+        syncPeersWithUsers(joinRes.users || []);
+        renderUsers(joinRes.users || []);
+        addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
+
+        scheduleNextPoll(POLL_FAST_MS);
+      }
+
+      function exitVoiceRoom() {
+        stopTalking();
+        if (pollTimer) {
+          clearTimeout(pollTimer);
+          pollTimer = null;
+        }
+        isPolling = false;
+        inRoom = false;
+        closeAllPeers();
+
+        if (roomId) {
+          gasGet({ action: 'leave', roomId: roomId, clientId: clientId }).catch(function () {});
+        }
+        roomId = '';
+        roomName = '';
+        roomToken = '';
+        latestUsers = [];
+
+        roomView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        switchLoginMode('join');
+        loadRoomList();
       }
 
       // ==================== AudioContext & Silent Track ====================
@@ -746,7 +1211,6 @@
         if (!isAudioUnlocked && audioCtx && audioCtx.state === 'running') {
           isAudioUnlocked = true;
           unlockBanner.classList.add('hidden');
-          // Resume any remote WebRTC audio elements
           Object.keys(peers).forEach(function (pid) {
             const el = peers[pid] && peers[pid].audioEl;
             if (el && el.paused && el.srcObject) {
@@ -774,12 +1238,14 @@
         } catch (e) {}
       }
 
-      // ==================== WebRTC P2P Mesh (Ultra-Low Latency ~0.1s) ====================
+      // ==================== WebRTC P2P Mesh ====================
       function sendSignalToPeer(toId, type, data) {
+        if (!inRoom) return;
         lastActivityAt = Date.now();
         gasPost({
           action: 'signal',
           roomId: roomId,
+          roomToken: roomToken,
           fromId: clientId,
           toId: toId,
           type: type,
@@ -853,7 +1319,6 @@
         };
         peers[peerId] = peerObj;
 
-        // Attach silent or live mic track upfront so PTT switching uses replaceTrack (<5ms!)
         const initialTrack = getActiveLocalTrack();
         if (initialTrack) {
           peerObj.sender = pc.addTrack(initialTrack);
@@ -978,34 +1443,27 @@
         latestUsers.forEach(function (u) {
           activeIds[u.id] = true;
           if (u.id !== clientId && !peers[u.id]) {
-            // Deterministic initiator: smaller clientId sends the offer
             if (clientId < u.id) {
               initiatePeerOffer(u.id);
             }
           }
         });
         Object.keys(peers).forEach(function (pid) {
-          if (!activeIds[pid]) {
-            closePeer(pid);
-          }
+          if (!activeIds[pid]) closePeer(pid);
         });
         updateModeBadge();
       }
 
-      // ==================== G.711 u-law Codec (Fast GAS Relay Fallback) ====================
+      // ==================== G.711 u-law Codec ====================
       const MULAW_BIAS = 0x84;
       const MULAW_CLIP = 32635;
 
       function linearToUlawSample(sample) {
         let pcm = Math.max(-1, Math.min(1, sample)) * 32767;
         let sign = 0;
-        if (pcm < 0) {
-          sign = 0x80;
-          pcm = -pcm;
-        }
+        if (pcm < 0) { sign = 0x80; pcm = -pcm; }
         if (pcm > MULAW_CLIP) pcm = MULAW_CLIP;
         pcm = Math.floor(pcm) + MULAW_BIAS;
-
         let exponent = 7;
         for (let expMask = 0x4000; (pcm & expMask) === 0 && exponent > 0; exponent--, expMask >>= 1) {}
         const mantissa = (pcm >> (exponent + 3)) & 0x0F;
@@ -1063,10 +1521,8 @@
 
       // ==================== GAS Relay Playback ====================
       function playIncomingChunk(chunk) {
-        if (isSpeakerMuted) return;
+        if (!inRoom || isSpeakerMuted) return;
         if (!isLoopback && chunk.senderId === clientId) return;
-
-        // Avoid double audio if we already have a live WebRTC P2P stream from this sender
         if (chunk.senderId !== clientId && peers[chunk.senderId] && peers[chunk.senderId].connected) {
           return;
         }
@@ -1090,10 +1546,7 @@
 
         const now = ctx.currentTime;
         let prevEnd = senderPlayHead[chunk.senderId] || 0;
-        // Prevent latency drift if buffer fell behind
-        if (prevEnd - now > 1.2) {
-          prevEnd = now + 0.015;
-        }
+        if (prevEnd - now > 1.2) prevEnd = now + 0.015;
         const startAt = Math.max(now + 0.015, prevEnd);
         source.start(startAt);
 
@@ -1151,7 +1604,7 @@
 
       // ==================== Microphone Capture ====================
       async function startTalking() {
-        if (isTalking) return;
+        if (!inRoom || isTalking) return;
         ensureAudioContext();
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1177,18 +1630,16 @@
 
           isTalking = true;
           recordedSamples = [];
-
-          // Immediately switch WebRTC P2P peers to live microphone (<5ms!)
           updateAllPeerTracks();
 
           playBeep(880, 0.06);
           updateSpeakingUI();
           addLog('🎙️ คุณเริ่มพูด');
 
-          // Notify room immediately that we are speaking
           gasPost({
             action: 'speaking',
             roomId: roomId,
+            roomToken: roomToken,
             clientId: clientId,
             userName: userName,
             speaking: true
@@ -1203,7 +1654,6 @@
             if (!isTalking) return;
             const input = ev.inputBuffer.getChannelData(0);
 
-            // Only buffer for GAS relay if needed (loopback OR at least one peer not on P2P)
             if (isLoopback || !allOtherPeersUseP2P()) {
               const copy = new Float32Array(input.length);
               copy.set(input);
@@ -1243,7 +1693,6 @@
         isMicLocked = false;
         lockMicBtn.classList.remove('active-danger');
 
-        // Immediately mute WebRTC P2P track back to silent
         updateAllPeerTracks();
 
         if (flushTimer) {
@@ -1271,17 +1720,20 @@
         updateSpeakingUI();
         addLog('⏹️ คุณหยุดพูด');
 
-        gasPost({
-          action: 'speaking',
-          roomId: roomId,
-          clientId: clientId,
-          userName: userName,
-          speaking: false
-        }).catch(function () {});
+        if (roomId) {
+          gasPost({
+            action: 'speaking',
+            roomId: roomId,
+            roomToken: roomToken,
+            clientId: clientId,
+            userName: userName,
+            speaking: false
+          }).catch(function () {});
+        }
       }
 
       function flushAudioBuffer(isFinal) {
-        if (!recordedSamples.length || !audioCtx) return;
+        if (!recordedSamples.length || !audioCtx || !inRoom) return;
 
         let totalLen = 0;
         for (let i = 0; i < recordedSamples.length; i++) {
@@ -1301,16 +1753,14 @@
         }
         recordedSamples = [];
 
-        // Skip GAS relay upload if all peers are already connected via P2P (unless loopback)
         if (!isLoopback && allOtherPeersUseP2P()) return;
-
-        // Avoid saturating GAS if 3+ uploads are already in flight
         if (activeUploads >= 3 && !isFinal) return;
 
         const b64 = encodeSamplesToUlawBase64(merged, audioCtx.sampleRate);
         const payload = {
           action: 'push',
           roomId: roomId,
+          roomToken: roomToken,
           clientId: clientId,
           senderName: userName,
           sampleRate: TARGET_SAMPLE_RATE,
@@ -1330,7 +1780,7 @@
           });
       }
 
-      // ==================== Server Connection & Polling ====================
+      // ==================== Polling ====================
       function setConnectionStatus(state, text) {
         statusPill.className = 'status-pill ' + state;
         statusText.textContent = text;
@@ -1358,48 +1808,8 @@
         });
       }
 
-      async function connectRoom(newRoom) {
-        if (pollTimer) {
-          clearTimeout(pollTimer);
-          pollTimer = null;
-        }
-        closeAllPeers();
-        isPolling = false;
-        roomId = sanitizeRoom(newRoom);
-        roomInput.value = roomId;
-        roomBadge.textContent = 'Room: ' + roomId;
-        setConnectionStatus('', 'กำลังเชื่อมต่อ...');
-
-        try {
-          const res = await gasGet({
-            action: 'join',
-            roomId: roomId,
-            clientId: clientId,
-            userName: userName
-          });
-          if (!res || !res.ok) {
-            setConnectionStatus('error', 'เชื่อมต่อไม่สำเร็จ');
-            scheduleNextPoll(2000);
-            return;
-          }
-          isConnected = true;
-          lastSeq = res.seq || 0;
-          lastPresenceUpdate = Date.now();
-          setConnectionStatus('online', 'ออนไลน์');
-          syncPeersWithUsers(res.users || []);
-          renderUsers(res.users || []);
-          addLog('✅ เข้าห้อง "' + roomId + '" แล้ว');
-          scheduleNextPoll(POLL_FAST_MS);
-        } catch (err) {
-          isConnected = false;
-          setConnectionStatus('error', 'ขาดการเชื่อมต่อ');
-          addLog('❌ เชื่อมต่อล้มเหลว: ' + (err && err.message ? err.message : err));
-          scheduleNextPoll(2500);
-        }
-      }
-
       async function pollOnce() {
-        if (isPolling) return;
+        if (!inRoom || isPolling) return;
         isPolling = true;
 
         const now = Date.now();
@@ -1409,12 +1819,14 @@
           const res = await gasGet({
             action: 'poll',
             roomId: roomId,
+            roomToken: roomToken,
             clientId: clientId,
             userName: userName,
             lastSeq: String(lastSeq),
             shouldUpdatePresence: shouldUpdatePresence ? '1' : '0'
           });
           isPolling = false;
+          if (!inRoom) return;
 
           if (!res || !res.ok) {
             scheduleNextPoll(1500);
@@ -1458,6 +1870,7 @@
           scheduleNextPoll(isActive ? POLL_FAST_MS : POLL_IDLE_MS);
         } catch (err) {
           isPolling = false;
+          if (!inRoom) return;
           isConnected = false;
           setConnectionStatus('error', 'กำลังเชื่อมต่อใหม่...');
           scheduleNextPoll(2000);
@@ -1466,35 +1879,41 @@
 
       function scheduleNextPoll(delayMs) {
         if (pollTimer) clearTimeout(pollTimer);
+        if (!inRoom) return;
         pollTimer = setTimeout(pollOnce, delayMs);
       }
 
-      // ==================== Events ====================
+      // ==================== Event Bindings ====================
+      refreshRoomsBtn.addEventListener('click', function () { loadRoomList(); });
+      roomSelect.addEventListener('change', updatePasswordPlaceholder);
+      loginSubmitBtn.addEventListener('click', handleLoginSubmit);
+      showCreateRoomBtn.addEventListener('click', function () { switchLoginMode('create'); });
+      backToJoinBtn.addEventListener('click', function () { switchLoginMode('join'); });
+      createSubmitBtn.addEventListener('click', handleCreateRoomSubmit);
+      logoutBtn.addEventListener('click', exitVoiceRoom);
+
+      loginPasswordInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') handleLoginSubmit();
+      });
+      newRoomPasswordInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') handleCreateRoomSubmit();
+      });
+
+      toggleLoginPwBtn.addEventListener('click', function () {
+        loginPasswordInput.type = loginPasswordInput.type === 'password' ? 'text' : 'password';
+      });
+      toggleNewPwBtn.addEventListener('click', function () {
+        newRoomPasswordInput.type = newRoomPasswordInput.type === 'password' ? 'text' : 'password';
+      });
+
       unlockBanner.addEventListener('click', function () {
         ensureAudioContext();
         playBeep(660, 0.06);
       });
 
       document.addEventListener('pointerdown', function () {
-        if (!isAudioUnlocked) ensureAudioContext();
+        if (!isAudioUnlocked && inRoom) ensureAudioContext();
       }, { passive: true });
-
-      nameInput.addEventListener('change', function () {
-        const val = nameInput.value.trim().slice(0, 24) || 'User';
-        userName = val;
-        nameInput.value = val;
-        try { localStorage.setItem('servtalk_name', val); } catch (e) {}
-        lastPresenceUpdate = 0;
-      });
-
-      switchRoomBtn.addEventListener('click', function () {
-        const target = sanitizeRoom(roomInput.value);
-        if (target !== roomId) {
-          stopTalking();
-          gasGet({ action: 'leave', roomId: roomId, clientId: clientId }).catch(function () {});
-          connectRoom(target);
-        }
-      });
 
       pttBtn.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -1519,14 +1938,16 @@
       pttBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
       document.addEventListener('keydown', function (e) {
-        if (e.code === 'Space' && !e.repeat && document.activeElement.tagName !== 'INPUT') {
+        if (!inRoom) return;
+        if (e.code === 'Space' && !e.repeat && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
           e.preventDefault();
           startTalking();
         }
       });
 
       document.addEventListener('keyup', function (e) {
-        if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') {
+        if (!inRoom) return;
+        if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
           if (!isMicLocked && isTalking) {
             e.preventDefault();
             stopTalking();
@@ -1587,15 +2008,18 @@
 
       window.addEventListener('beforeunload', function () {
         closeAllPeers();
-        try {
-          navigator.sendBeacon(
-            GAS_API_URL,
-            new Blob([JSON.stringify({ action: 'leave', roomId: roomId, clientId: clientId })], { type: 'text/plain' })
-          );
-        } catch (e) {}
+        if (inRoom && roomId) {
+          try {
+            navigator.sendBeacon(
+              GAS_API_URL,
+              new Blob([JSON.stringify({ action: 'leave', roomId: roomId, clientId: clientId })], { type: 'text/plain' })
+            );
+          } catch (e) {}
+        }
       });
 
-      connectRoom(roomId);
+      // Boot: load room list on Login screen
+      loadRoomList();
     })();
   </script>
 </body>
