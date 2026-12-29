@@ -926,7 +926,8 @@
       const NOISE_GATE_RMS = 0.011;       // Suppress faint room echo & background noise
       const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
-      const WAKE_WORD_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก)/i;
+      const WAKE_WORD_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก|ต๊อก\s*ต๊อก)/i;
+      const CLOSE_MIC_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก|ต๊อก\s*ต๊อก)\s*(ปิดไมค์|ปิด\s*ไมค์|ปิดใหม่|ปิดไม่|close\s*mic|mute|stop)/i;
 
       const RTC_CONFIG = {
         bundlePolicy: 'max-bundle',
@@ -1001,7 +1002,7 @@
       let lastVoiceDetectedAt = 0;
       let silenceCheckTimer = null;
       let isSpeakingPrompt = false;
-      let promptAudioBuffer = null;
+      let voiceCmdCooldownUntil = 0;
       let micStream = null;
       let micSource = null;
       let micHighPass = null;
@@ -1490,8 +1491,8 @@
         loadRoomList();
       }
 
-      // ==================== Wake Word ("Talk Talk") + Double Beep + 10s Silence Auto-Off ====================
-      function playDoubleBeep() {
+      // ==================== Wake Word ("Talk Talk" / "Talk Talk ปิดไมค์") + Double Beep + 10s Auto-Off ====================
+      function playDoubleBeep(freq1, freq2) {
         return new Promise(async function (resolve) {
           if (isSpeakerMuted) {
             resolve();
@@ -1502,12 +1503,14 @@
             if (ctx.state === 'suspended') await ctx.resume();
             const vol = Math.max(0.22, Math.min(0.45, (Number(volumeSlider.value) / 100) * 0.3));
             const now = ctx.currentTime;
+            const f1 = freq1 || 880;
+            const f2 = freq2 || 1175;
 
-            // Beep 1 (880 Hz)
+            // Beep 1
             const osc1 = ctx.createOscillator();
             const g1 = ctx.createGain();
             osc1.type = 'sine';
-            osc1.frequency.setValueAtTime(880, now);
+            osc1.frequency.setValueAtTime(f1, now);
             g1.gain.setValueAtTime(0.001, now);
             g1.gain.linearRampToValueAtTime(vol, now + 0.012);
             g1.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
@@ -1516,12 +1519,12 @@
             osc1.start(now);
             osc1.stop(now + 0.13);
 
-            // Beep 2 (1175 Hz)
+            // Beep 2
             const t2 = now + 0.19;
             const osc2 = ctx.createOscillator();
             const g2 = ctx.createGain();
             osc2.type = 'sine';
-            osc2.frequency.setValueAtTime(1175, t2);
+            osc2.frequency.setValueAtTime(f2, t2);
             g2.gain.setValueAtTime(0.001, t2);
             g2.gain.linearRampToValueAtTime(vol, t2 + 0.012);
             g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.14);
@@ -1538,7 +1541,7 @@
       }
 
       function startWakeWordListener() {
-        if (!inRoom || !isWakeWordEnabled || isTalking || isSpeakingPrompt) return;
+        if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
           wakeWordBtn.textContent = '🗣️ ไม่รองรับคำสั่งเสียง';
@@ -1553,7 +1556,8 @@
             wakeRecognition = new SR();
             wakeRecognition.continuous = true;
             wakeRecognition.interimResults = true;
-            wakeRecognition.lang = 'en-US';
+            // th-TH recognizes both "Talk Talk" and Thai "ปิดไมค์"
+            wakeRecognition.lang = 'th-TH';
 
             wakeRecognition.onstart = function () {
               isWakeListening = true;
@@ -1561,10 +1565,23 @@
             };
 
             wakeRecognition.onresult = function (ev) {
-              if (!inRoom || !isWakeWordEnabled || isTalking || isSpeakingPrompt) return;
+              if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
+              if (Date.now() < voiceCmdCooldownUntil) return;
+
               for (let i = ev.resultIndex; i < ev.results.length; i++) {
                 const transcript = (ev.results[i][0] && ev.results[i][0].transcript) || '';
-                if (WAKE_WORD_REGEX.test(transcript)) {
+                if (!transcript) continue;
+
+                // Command 1: "Talk Talk ปิดไมค์" -> close mic while talking
+                if (isTalking && CLOSE_MIC_REGEX.test(transcript)) {
+                  voiceCmdCooldownUntil = Date.now() + 1800;
+                  onVoiceCloseMicTriggered();
+                  break;
+                }
+
+                // Command 2: "Talk Talk" (without ปิดไมค์) -> open mic when idle
+                if (!isTalking && WAKE_WORD_REGEX.test(transcript) && !CLOSE_MIC_REGEX.test(transcript)) {
+                  voiceCmdCooldownUntil = Date.now() + 1800;
                   onWakeWordTriggered();
                   break;
                 }
@@ -1583,7 +1600,7 @@
 
             wakeRecognition.onend = function () {
               isWakeListening = false;
-              if (inRoom && isWakeWordEnabled && !isTalking && !isSpeakingPrompt) {
+              if (inRoom && isWakeWordEnabled && !isSpeakingPrompt) {
                 if (wakeRestartTimer) clearTimeout(wakeRestartTimer);
                 wakeRestartTimer = setTimeout(startWakeWordListener, 350);
               }
@@ -1606,6 +1623,13 @@
         }
       }
 
+      async function onVoiceCloseMicTriggered() {
+        if (!inRoom || !isTalking) return;
+        addLog('🗣️ ตรวจพบคำว่า "Talk Talk ปิดไมค์" → ปิดไมค์แล้ว');
+        stopTalking();
+        await playDoubleBeep(880, 520);
+      }
+
       async function onWakeWordTriggered() {
         if (!inRoom || isTalking || isSpeakingPrompt) return;
         isSpeakingPrompt = true;
@@ -1618,7 +1642,7 @@
 
         // Give mobile/OS audio session 150ms to release SpeechRecognition, then play 2 crisp beeps
         await new Promise(function (r) { setTimeout(r, 150); });
-        await playDoubleBeep();
+        await playDoubleBeep(880, 1175);
         isSpeakingPrompt = false;
         if (!inRoom) return;
 
@@ -1632,6 +1656,10 @@
 
         if (isTalking && isVoiceActivated) {
           startSilenceAutoOffMonitor();
+          // Re-enable voice command listener so user can say "Talk Talk ปิดไมค์" while talking
+          if (isWakeWordEnabled) {
+            setTimeout(startWakeWordListener, 500);
+          }
         }
       }
 
@@ -2581,7 +2609,12 @@
           isMicLocked = true;
           lockMicBtn.classList.add('active-danger');
           lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
-          startTalking();
+          startTalking().then(function () {
+            // Keep listening for "Talk Talk ปิดไมค์" while locked mic is active
+            if (isTalking && isWakeWordEnabled) {
+              setTimeout(startWakeWordListener, 500);
+            }
+          });
         }
       });
 
