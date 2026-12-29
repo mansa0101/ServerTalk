@@ -1455,11 +1455,7 @@
         renderPendingRequests(joinRes.pendingRequests || []);
         addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
 
-        // Preload Thai voice prompt ("ระบบเปิดไมค์แล้ว") & start Wake Word listener
-        preloadPromptAudio();
-        if (window.speechSynthesis) {
-          try { window.speechSynthesis.getVoices(); } catch (e) {}
-        }
+        // Start Wake Word ("Talk Talk") listener
         if (isWakeWordEnabled) {
           setTimeout(startWakeWordListener, 400);
         }
@@ -1494,97 +1490,49 @@
         loadRoomList();
       }
 
-      // ==================== Wake Word ("Talk Talk") + Thai Voice Prompt + 10s Silence Auto-Off ====================
-      async function preloadPromptAudio() {
-        if (promptAudioBuffer) return promptAudioBuffer;
-        try {
-          const res = await fetch('./mic_ready.mp3');
-          if (!res.ok) return null;
-          const arrayBuf = await res.arrayBuffer();
-          const ctx = ensureAudioContext();
-          promptAudioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
-          return promptAudioBuffer;
-        } catch (e) {
-          return null;
-        }
-      }
-
-      function playPromptViaAudioBuffer(buf) {
+      // ==================== Wake Word ("Talk Talk") + Double Beep + 10s Silence Auto-Off ====================
+      function playDoubleBeep() {
         return new Promise(async function (resolve) {
-          try {
-            const ctx = ensureAudioContext();
-            if (ctx.state === 'suspended') await ctx.resume();
-            const src = ctx.createBufferSource();
-            src.buffer = buf;
-            const promptGain = ctx.createGain();
-            promptGain.gain.value = isSpeakerMuted ? 0 : Math.max(0.8, Number(volumeSlider.value) / 100);
-            src.connect(promptGain);
-            promptGain.connect(ctx.destination);
-            src.onended = function () { resolve(true); };
-            src.start(0);
-          } catch (e) {
-            resolve(false);
-          }
-        });
-      }
-
-      function playPromptViaHtmlAudio() {
-        return new Promise(function (resolve) {
-          try {
-            const audio = new Audio('./mic_ready.mp3');
-            audio.volume = isSpeakerMuted ? 0 : Math.min(1, Math.max(0.8, Number(volumeSlider.value) / 100));
-            const timer = setTimeout(function () { resolve(false); }, 3000);
-            audio.onended = function () { clearTimeout(timer); resolve(true); };
-            audio.onerror = function () { clearTimeout(timer); resolve(false); };
-            audio.play().catch(function () { clearTimeout(timer); resolve(false); });
-          } catch (e) {
-            resolve(false);
-          }
-        });
-      }
-
-      async function speakThaiResponse(text) {
-        // 1. Primary: play preloaded same-origin MP3 ("ระบบเปิดไมค์แล้ว") via unlocked Web Audio API
-        const buf = await preloadPromptAudio();
-        if (buf) {
-          const played = await playPromptViaAudioBuffer(buf);
-          if (played) return;
-        }
-
-        // 2. Secondary: play same-origin MP3 via HTMLAudioElement
-        const playedEl = await playPromptViaHtmlAudio();
-        if (playedEl) return;
-
-        // 3. Fallback: Web SpeechSynthesis (with Chromium bug fixes)
-        return new Promise(function (resolve) {
-          if (!('speechSynthesis' in window)) {
+          if (isSpeakerMuted) {
             resolve();
             return;
           }
-          let finished = false;
-          const done = function () {
-            if (finished) return;
-            finished = true;
-            clearTimeout(fallbackTimer);
-            resolve();
-          };
-          const fallbackTimer = setTimeout(done, 2200);
           try {
-            if (window.speechSynthesis.speaking) window.speechSynthesis.cancel();
-            window.speechSynthesis.resume();
-            const utter = new SpeechSynthesisUtterance(text);
-            window._activeUtter = utter;
-            utter.lang = 'th-TH';
-            utter.rate = 1.0;
-            utter.volume = 1.0;
-            const voices = window.speechSynthesis.getVoices() || [];
-            const thVoice = voices.find(function (v) { return v.lang && v.lang.toLowerCase().indexOf('th') === 0; });
-            if (thVoice) utter.voice = thVoice;
-            utter.onend = done;
-            utter.onerror = done;
-            setTimeout(function () { window.speechSynthesis.speak(utter); }, 60);
+            const ctx = ensureAudioContext();
+            if (ctx.state === 'suspended') await ctx.resume();
+            const vol = Math.max(0.22, Math.min(0.45, (Number(volumeSlider.value) / 100) * 0.3));
+            const now = ctx.currentTime;
+
+            // Beep 1 (880 Hz)
+            const osc1 = ctx.createOscillator();
+            const g1 = ctx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(880, now);
+            g1.gain.setValueAtTime(0.001, now);
+            g1.gain.linearRampToValueAtTime(vol, now + 0.012);
+            g1.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc1.connect(g1);
+            g1.connect(ctx.destination);
+            osc1.start(now);
+            osc1.stop(now + 0.13);
+
+            // Beep 2 (1175 Hz)
+            const t2 = now + 0.19;
+            const osc2 = ctx.createOscillator();
+            const g2 = ctx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(1175, t2);
+            g2.gain.setValueAtTime(0.001, t2);
+            g2.gain.linearRampToValueAtTime(vol, t2 + 0.012);
+            g2.gain.exponentialRampToValueAtTime(0.001, t2 + 0.14);
+            osc2.connect(g2);
+            g2.connect(ctx.destination);
+            osc2.start(t2);
+            osc2.stop(t2 + 0.15);
+
+            setTimeout(resolve, 380);
           } catch (e) {
-            done();
+            resolve();
           }
         });
       }
@@ -1664,13 +1612,13 @@
         stopWakeWordListener();
         ensureAudioContext();
 
-        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → ระบบเปิดไมค์แล้ว');
+        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → 🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
         speakingStatus.className = 'speaking-status active';
-        speakingStatus.textContent = '🔊 "ระบบเปิดไมค์แล้ว"...';
+        speakingStatus.textContent = '🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว...';
 
-        // Give mobile/OS audio session 200ms to release SpeechRecognition before playing prompt
-        await new Promise(function (r) { setTimeout(r, 200); });
-        await speakThaiResponse('ระบบเปิดไมค์แล้ว');
+        // Give mobile/OS audio session 150ms to release SpeechRecognition, then play 2 crisp beeps
+        await new Promise(function (r) { setTimeout(r, 150); });
+        await playDoubleBeep();
         isSpeakingPrompt = false;
         if (!inRoom) return;
 
