@@ -1239,6 +1239,12 @@
           <input id="volumeSlider" type="range" min="0" max="200" value="100" />
           <span id="volumeVal" style="text-align:right; min-width:36px;">100%</span>
         </div>
+
+        <div class="vol-row" style="padding-top:0;">
+          <span>ตัดเสียงรบกวน</span>
+          <input id="noiseGateSlider" type="range" min="0" max="100" value="55" />
+          <span id="noiseGateVal" style="text-align:right; min-width:36px;">55%</span>
+        </div>
       </div>
 
       <!-- Online Users -->
@@ -1368,12 +1374,19 @@
       let micStream = null;
       let micSource = null;
       let micHighPass = null;
+      let micHighPass2 = null;
+      let micPresenceEq = null;
       let micLowPass = null;
       let micCompressor = null;
+      let micGateGain = null;
+      let micProcessedDest = null;
       let micAnalyser = null;
       let micFreqData = null;
       let micProcessor = null;
       let micSinkGain = null;
+      let noiseFloorRms = 0.006;
+      let gateHoldUntil = 0;
+      let gateOpen = false;
       let waveRafId = null;
       let waveEnergy = 0;
       let currentMicRms = 0;
@@ -1491,6 +1504,8 @@
       const beepBtn = document.getElementById('beepBtn');
       const volumeSlider = document.getElementById('volumeSlider');
       const volumeVal = document.getElementById('volumeVal');
+      const noiseGateSlider = document.getElementById('noiseGateSlider');
+      const noiseGateVal = document.getElementById('noiseGateVal');
       const userCount = document.getElementById('userCount');
       const userChips = document.getElementById('userChips');
       const logList = document.getElementById('logList');
@@ -3034,12 +3049,30 @@
         return others.every(function (u) { return peers[u.id] && peers[u.id].connected; });
       }
 
+      function getNoiseGateThreshold() {
+        const pct = Number(noiseGateSlider ? noiseGateSlider.value : 55);
+        if (pct <= 0) return 0;
+        // Maps 1..100% -> 0.004 .. 0.055 RMS (adaptive above measured ambient noise floor)
+        const manual = 0.004 + (pct / 100) * 0.05;
+        return Math.max(manual, noiseFloorRms * 1.9);
+      }
+
       function getActiveLocalTrack() {
-        if (isTalking && micStream) {
-          const t = micStream.getAudioTracks()[0];
-          if (t && t.readyState === 'live') {
-            t.enabled = true;
-            return t;
+        if (isTalking) {
+          // Prefer the noise-gated, bandpass-filtered Web Audio track for crystal-clear P2P!
+          if (micProcessedDest) {
+            const pt = micProcessedDest.stream.getAudioTracks()[0];
+            if (pt && pt.readyState === 'live') {
+              pt.enabled = true;
+              return pt;
+            }
+          }
+          if (micStream) {
+            const t = micStream.getAudioTracks()[0];
+            if (t && t.readyState === 'live') {
+              t.enabled = true;
+              return t;
+            }
           }
         }
         return getSilentTrack();
@@ -3442,7 +3475,9 @@
           recordedSamples = [];
           chunkHasVoice = false;
           isFirstChunkOfTurn = true;
-          updateAllPeerTracks();
+          noiseFloorRms = 0.006;
+          gateHoldUntil = 0;
+          gateOpen = false;
 
           playBeep(880, 0.05);
           updateSpeakingUI();
@@ -3457,22 +3492,47 @@
             speaking: true
           }).catch(function () {});
 
-          // Voice Bandpass Filter (120Hz - 3600Hz) + Compressor to kill echo/rumble/feedback
+          // Studio-Grade Noise Suppression Chain (applies to BOTH WebRTC P2P and GAS Relay!):
+          // Mic -> 2-stage HighPass (220Hz) -> LowPass (3400Hz) -> Vocal Presence EQ -> Compressor -> Smooth Noise Gate -> P2P Out
           micSource = ctx.createMediaStreamSource(micStream);
+
+          // Steep 24dB/oct High-Pass at 220Hz to eliminate AC hum, fan noise, and wind rumble
           micHighPass = ctx.createBiquadFilter();
           micHighPass.type = 'highpass';
-          micHighPass.frequency.value = 120;
+          micHighPass.frequency.value = 220;
+          micHighPass.Q.value = 0.8;
 
+          micHighPass2 = ctx.createBiquadFilter();
+          micHighPass2.type = 'highpass';
+          micHighPass2.frequency.value = 220;
+          micHighPass2.Q.value = 0.7;
+
+          // Low-Pass at 3400Hz to eliminate high-frequency mic hiss & static
           micLowPass = ctx.createBiquadFilter();
           micLowPass.type = 'lowpass';
-          micLowPass.frequency.value = 3600;
+          micLowPass.frequency.value = 3400;
+          micLowPass.Q.value = 0.7;
+
+          // Gentle vocal clarity boost at 1800Hz
+          micPresenceEq = ctx.createBiquadFilter();
+          micPresenceEq.type = 'peaking';
+          micPresenceEq.frequency.value = 1800;
+          micPresenceEq.Q.value = 1.1;
+          micPresenceEq.gain.value = 3.0;
 
           micCompressor = ctx.createDynamicsCompressor();
           micCompressor.threshold.value = -24;
           micCompressor.knee.value = 18;
           micCompressor.ratio.value = 4;
           micCompressor.attack.value = 0.003;
-          micCompressor.release.value = 0.15;
+          micCompressor.release.value = 0.14;
+
+          // Real-time Smooth Noise Gate GainNode (mutes background noise cleanly between words!)
+          micGateGain = ctx.createGain();
+          micGateGain.gain.value = (Number(noiseGateSlider ? noiseGateSlider.value : 55) <= 0) ? 1 : 0;
+
+          // Clean processed MediaStream destination sent directly to WebRTC P2P peers!
+          micProcessedDest = ctx.createMediaStreamDestination();
 
           micAnalyser = ctx.createAnalyser();
           micAnalyser.fftSize = 128;
@@ -3494,17 +3554,40 @@
             const rms = Math.sqrt(sum / (input.length / 4));
             currentMicRms = rms;
 
+            // Adaptive Noise Gate (opens smoothly on voice, holds 280ms, closes smoothly to 0 on silence)
+            const nowMs = Date.now();
+            const gatePct = Number(noiseGateSlider ? noiseGateSlider.value : 55);
+            if (gatePct <= 0) {
+              gateOpen = true;
+              micGateGain.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
+            } else {
+              const threshold = getNoiseGateThreshold();
+              if (rms >= threshold) {
+                gateHoldUntil = nowMs + 280;
+                if (!gateOpen) {
+                  gateOpen = true;
+                  micGateGain.gain.setTargetAtTime(1, ctx.currentTime, 0.012);
+                }
+              } else {
+                // Slowly track ambient room noise floor while quiet
+                noiseFloorRms = noiseFloorRms * 0.96 + rms * 0.04;
+                if (gateOpen && nowMs > gateHoldUntil) {
+                  gateOpen = false;
+                  micGateGain.gain.setTargetAtTime(0, ctx.currentTime, 0.075);
+                }
+              }
+            }
+
             // Reset 10-second silence timer whenever user speech is detected
-            if (isVoiceActivated && rms >= WAKE_SILENCE_RMS) {
-              const wasCountingDown = (Date.now() - lastVoiceDetectedAt >= 2000);
-              lastVoiceDetectedAt = Date.now();
+            if (isVoiceActivated && rms >= Math.max(WAKE_SILENCE_RMS, getNoiseGateThreshold())) {
+              const wasCountingDown = (nowMs - lastVoiceDetectedAt >= 2000);
+              lastVoiceDetectedAt = nowMs;
               if (wasCountingDown) updateSpeakingUI();
             }
 
             if (isLoopback || !allOtherPeersUseP2P()) {
               const copy = new Float32Array(input.length);
-              // Smart Noise Gate: zero out faint room echo / silence
-              if (rms >= NOISE_GATE_RMS || !isAntiEchoEnabled) {
+              if (gateOpen || gatePct <= 0) {
                 copy.set(input);
                 chunkHasVoice = true;
               }
@@ -3512,13 +3595,25 @@
             }
           };
 
+          // Connect DSP chain: Mic -> Filters -> Compressor -> Processor (for gate detector) & GateGain -> Analyser + P2P Output
           micSource.connect(micHighPass);
-          micHighPass.connect(micLowPass);
-          micLowPass.connect(micCompressor);
-          micCompressor.connect(micAnalyser);
-          micAnalyser.connect(micProcessor);
+          micHighPass.connect(micHighPass2);
+          micHighPass2.connect(micLowPass);
+          micLowPass.connect(micPresenceEq);
+          micPresenceEq.connect(micCompressor);
+
+          // Detector tap (pre-gate so gate hears incoming voice immediately)
+          micCompressor.connect(micProcessor);
           micProcessor.connect(micSinkGain);
           micSinkGain.connect(ctx.destination);
+
+          // Gated clean voice output -> WebRTC P2P & Visualizer Analyser
+          micCompressor.connect(micGateGain);
+          micGateGain.connect(micAnalyser);
+          micGateGain.connect(micProcessedDest);
+
+          // Switch all WebRTC P2P peers to the clean, noise-gated track!
+          updateAllPeerTracks();
 
           flushTimer = setInterval(function () {
             flushAudioBuffer(false);
@@ -3555,16 +3650,21 @@
 
         flushAudioBuffer(true);
 
-        [micProcessor, micAnalyser, micCompressor, micLowPass, micHighPass, micSource, micSinkGain].forEach(function (node) {
+        [micProcessor, micAnalyser, micGateGain, micCompressor, micPresenceEq, micLowPass, micHighPass2, micHighPass, micSource, micSinkGain].forEach(function (node) {
           if (node) { try { node.disconnect(); } catch (e) {} }
         });
         if (micProcessor) micProcessor.onaudioprocess = null;
         micProcessor = null;
         micAnalyser = null;
+        micGateGain = null;
+        micProcessedDest = null;
         micFreqData = null;
         currentMicRms = 0;
+        gateOpen = false;
         micCompressor = null;
+        micPresenceEq = null;
         micLowPass = null;
+        micHighPass2 = null;
         micHighPass = null;
         micSource = null;
         micSinkGain = null;
@@ -3954,6 +4054,13 @@
         volumeVal.textContent = val + '%';
         applySpeakerOutputState();
       });
+
+      if (noiseGateSlider) {
+        noiseGateSlider.addEventListener('input', function () {
+          const val = Number(noiseGateSlider.value);
+          noiseGateVal.textContent = val === 0 ? 'ปิด' : (val + '%');
+        });
+      }
 
       window.addEventListener('beforeunload', function () {
         closeAllPeers();
