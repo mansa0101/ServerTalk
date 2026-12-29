@@ -961,6 +961,7 @@
 
       // ==================== State ====================
       const clientId = loadOrCreateClientId();
+      const ownerKey = loadOrCreateOwnerKey();
       let userName = loadOrCreateName();
       let roomId = '';
       let roomName = '';
@@ -1087,6 +1088,19 @@
         }
       }
 
+      function loadOrCreateOwnerKey() {
+        try {
+          let k = localStorage.getItem('servtalk_owner_key');
+          if (!k) {
+            k = 'ok_' + Math.random().toString(36).slice(2, 14) + Date.now().toString(36);
+            localStorage.setItem('servtalk_owner_key', k);
+          }
+          return k;
+        } catch (e) {
+          return 'ok_' + clientId;
+        }
+      }
+
       function loadOrCreateName() {
         try {
           let n = localStorage.getItem('servtalk_name');
@@ -1200,6 +1214,7 @@
             action: 'join',
             roomId: selectedId,
             clientId: clientId,
+            ownerKey: ownerKey,
             userName: userName,
             password: loginPasswordInput.value
           });
@@ -1246,6 +1261,7 @@
           const created = await gasPost({
             action: 'createRoom',
             clientId: clientId,
+            ownerKey: ownerKey,
             roomName: newName,
             password: newPass,
             requireApproval: true,
@@ -1261,6 +1277,7 @@
             action: 'join',
             roomId: created.room.id,
             clientId: clientId,
+            ownerKey: ownerKey,
             userName: userName,
             password: newPass
           });
@@ -1416,6 +1433,7 @@
             roomId: roomId,
             roomToken: roomToken,
             hostId: clientId,
+            ownerKey: ownerKey,
             targetId: targetId,
             approve: approve
           });
@@ -2459,6 +2477,7 @@
             roomId: roomId,
             roomToken: roomToken,
             clientId: clientId,
+            ownerKey: ownerKey,
             userName: userName,
             lastSeq: String(lastSeq),
             shouldUpdatePresence: shouldUpdatePresence ? '1' : '0'

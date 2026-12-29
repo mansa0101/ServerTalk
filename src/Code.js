@@ -60,7 +60,7 @@ function handleApiAction_(action, data) {
     case 'createRoom':
       return createRoom(data);
     case 'join':
-      return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password);
+      return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password, data.ownerKey);
     case 'checkApproval':
       return checkApproval(data.roomId || data.room, data.clientId, data.userName);
     case 'approveMember':
@@ -76,7 +76,8 @@ function handleApiAction_(action, data) {
         data.userName,
         data.lastSeq,
         data.shouldUpdatePresence === true || data.shouldUpdatePresence === '1' || data.shouldUpdatePresence === 'true',
-        data.roomToken
+        data.roomToken,
+        data.ownerKey
       );
     case 'speaking':
       return setSpeakingState(
@@ -146,6 +147,7 @@ function createRoom(payload) {
   const password = payload && payload.password !== undefined ? String(payload.password).trim() : '';
   const createdBy = sanitizeName_(payload && payload.userName ? payload.userName : 'User');
   const hostId = sanitizeId_(payload && payload.clientId ? payload.clientId : 'host');
+  const ownerKey = payload && payload.ownerKey ? String(payload.ownerKey).trim() : '';
   const requireApproval = true; // Always require creator approval for all rooms
 
   const cleanName = rawName.replace(/[<>]/g, '').slice(0, 40);
@@ -188,6 +190,7 @@ function createRoom(payload) {
       passHash: passHash,
       requireApproval: requireApproval,
       hostId: hostId,
+      hostKeyHash: ownerKey ? hashHostKey_(ownerKey) : '',
       createdBy: createdBy,
       createdAt: Date.now()
     };
@@ -216,11 +219,12 @@ function createRoom(payload) {
 /**
  * Join a voice room (verifies password and enforces creator approval if enabled).
  */
-function joinRoom(roomId, clientId, userName, password) {
+function joinRoom(roomId, clientId, userName, password, ownerKey) {
   const room = sanitizeRoomId_(roomId);
   const cid = sanitizeId_(clientId);
   const name = sanitizeName_(userName);
   const passStr = password !== undefined && password !== null ? String(password).trim() : '';
+  const oKey = ownerKey !== undefined && ownerKey !== null ? String(ownerKey).trim() : '';
 
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[room];
@@ -236,7 +240,18 @@ function joinRoom(roomId, clientId, userName, password) {
 
   const cache = CacheService.getScriptCache();
   const now = Date.now();
-  const isHost = Boolean(roomObj.hostId && roomObj.hostId === cid);
+
+  let isHost = isRoomHost_(roomObj, cid, oKey);
+  // Migrate legacy room (created before persistent ownerKey) so its creator can reclaim host once
+  if (!isHost && !roomObj.hostKeyHash && oKey) {
+    roomObj.hostKeyHash = hashHostKey_(oKey);
+    roomObj.hostId = cid;
+    saveRoomsMap_(roomsMap);
+    isHost = true;
+  } else if (isHost && roomObj.hostId !== cid) {
+    roomObj.hostId = cid;
+    saveRoomsMap_(roomsMap);
+  }
 
   // Enforce creator approval on all rooms for non-host members
   if (!isHost && !isMemberApproved_(cache, room, cid)) {
@@ -326,6 +341,7 @@ function checkApproval(roomId, clientId, userName) {
 function approveMember(payload) {
   const room = sanitizeRoomId_(payload && (payload.roomId || payload.room));
   const hostId = sanitizeId_(payload && (payload.hostId || payload.clientId));
+  const ownerKey = payload && payload.ownerKey ? String(payload.ownerKey).trim() : '';
   const targetId = sanitizeId_(payload && payload.targetId);
   const approve = payload && (payload.approve === true || payload.approve === 'true' || payload.approve === '1');
 
@@ -334,7 +350,7 @@ function approveMember(payload) {
   if (!roomObj) {
     return { ok: false, error: 'ไม่พบห้องนี้' };
   }
-  if (!roomObj.hostId || roomObj.hostId !== hostId) {
+  if (!isRoomHost_(roomObj, hostId, ownerKey)) {
     return { ok: false, error: 'เฉพาะผู้สร้างห้องเท่านั้นที่สามารถอนุมัติสมาชิกได้' };
   }
   if (!verifyRoomToken_(room, payload && payload.roomToken)) {
@@ -513,7 +529,7 @@ function sendSignal(payload) {
 /**
  * Poll for any new audio chunks after lastSeq, pending WebRTC signals, and room presence.
  */
-function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roomToken) {
+function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roomToken, ownerKey) {
   const room = sanitizeRoomId_(roomId);
   if (!verifyRoomToken_(room, roomToken)) {
     return { ok: false, error: 'Unauthorized room access' };
@@ -521,6 +537,7 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
 
   const cid = sanitizeId_(clientId);
   const name = sanitizeName_(userName);
+  const oKey = ownerKey !== undefined && ownerKey !== null ? String(ownerKey).trim() : '';
   const prevSeq = Math.max(0, Number(lastSeq) || 0);
   const cache = CacheService.getScriptCache();
   const now = Date.now();
@@ -532,7 +549,7 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
 
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[room];
-  const isHost = Boolean(roomObj && roomObj.hostId && roomObj.hostId === cid);
+  const isHost = isRoomHost_(roomObj, cid, oKey);
 
   const batchKeys = isHost ? [metaKey, usersKey, sigKey, pendingKey] : [metaKey, usersKey, sigKey];
   const baseMap = cache.getAll(batchKeys);
@@ -641,6 +658,21 @@ function sha256Hex_(text) {
 
 function hashPassword_(password) {
   return sha256Hex_('servtalk_pw:' + String(password));
+}
+
+function hashHostKey_(ownerKey) {
+  return sha256Hex_('servtalk_host:' + String(ownerKey));
+}
+
+function isRoomHost_(roomObj, cid, ownerKey) {
+  if (!roomObj) return false;
+  if (roomObj.hostKeyHash && ownerKey && hashHostKey_(ownerKey) === roomObj.hostKeyHash) {
+    return true;
+  }
+  if (roomObj.hostId && roomObj.hostId === cid) {
+    return true;
+  }
+  return false;
 }
 
 function makeRoomToken_(roomId, passHash) {
