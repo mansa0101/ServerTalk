@@ -616,6 +616,102 @@
     }
 
     .log-item:last-child { border-bottom: none; }
+
+    /* Approval / Waiting UI */
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .waiting-card {
+      text-align: center;
+      padding: 28px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .spinner {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 4px solid rgba(56, 189, 248, 0.2);
+      border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .pending-card {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pending-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 11px;
+    }
+
+    .pending-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .pending-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-approve {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-reject {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -680,10 +776,29 @@
               </div>
             </div>
 
+            <label class="checkbox-row">
+              <input id="requireApprovalCheckbox" type="checkbox" checked />
+              <span>🛡️ ต้องให้ผู้สร้างห้องอนุมัติก่อนสมาชิกเข้าห้อง (แนะนำ)</span>
+            </label>
+
             <button id="createSubmitBtn" type="button" class="btn-primary">✅ สร้างห้องและเข้าใช้งานทันที</button>
             <button id="backToJoinBtn" type="button" class="btn-secondary">← กลับไปหน้าเลือกห้อง</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ==================== WAITING APPROVAL SCREEN ==================== -->
+    <section id="waitingView" class="hidden">
+      <div class="card waiting-card" style="margin-top: 32px;">
+        <div class="spinner"></div>
+        <h2 style="margin:0; font-size:19px;">รอผู้สร้างห้องอนุมัติ</h2>
+        <p id="waitingRoomText" style="margin:0; font-size:13px; color:var(--muted); line-height:1.5;">
+          ส่งคำขอเข้าห้องแล้ว กรุณารอผู้สร้างห้องกดอนุมัติสักครู่...
+        </p>
+        <button id="cancelWaitBtn" type="button" class="btn-logout" style="padding:10px 18px; font-size:13px;">
+          ❌ ยกเลิกคำขอเข้าห้อง
+        </button>
       </div>
     </section>
 
@@ -723,6 +838,15 @@
           </div>
           <button id="logoutBtn" type="button" class="btn-logout">🚪 ออกจากห้อง</button>
         </div>
+      </div>
+
+      <!-- Host Approval Requests Panel (Only visible to Room Creator) -->
+      <div id="pendingPanel" class="pending-card hidden">
+        <div class="section-title" style="margin-bottom:0; color:#fde68a;">
+          <span>🔔 คำขอเข้าห้อง (รอคุณอนุมัติ)</span>
+          <span id="pendingCount">0 คน</span>
+        </div>
+        <div id="pendingList" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
 
       <!-- PTT Stage -->
@@ -838,8 +962,12 @@
       let roomName = '';
       let roomToken = '';
       let roomHasPassword = false;
+      let isHost = false;
       let availableRooms = [];
       let inRoom = false;
+      let waitingRoomId = '';
+      let approvalTimer = null;
+      let knownPendingIds = {};
 
       let lastSeq = 0;
       let isConnected = false;
@@ -881,7 +1009,14 @@
 
       // ==================== DOM ====================
       const loginView = document.getElementById('loginView');
+      const waitingView = document.getElementById('waitingView');
+      const waitingRoomText = document.getElementById('waitingRoomText');
+      const cancelWaitBtn = document.getElementById('cancelWaitBtn');
       const roomView = document.getElementById('roomView');
+      const pendingPanel = document.getElementById('pendingPanel');
+      const pendingCount = document.getElementById('pendingCount');
+      const pendingList = document.getElementById('pendingList');
+      const requireApprovalCheckbox = document.getElementById('requireApprovalCheckbox');
       const loginAlert = document.getElementById('loginAlert');
       const loginNameInput = document.getElementById('loginNameInput');
       const joinForm = document.getElementById('joinForm');
@@ -998,8 +1133,9 @@
             availableRooms.forEach(function (r) {
               const opt = document.createElement('option');
               opt.value = r.id;
-              const lockIcon = r.hasPassword ? '🔒 ' : '🌐 ';
-              opt.textContent = lockIcon + r.name + ' (' + (r.onlineCount || 0) + ' คน)';
+              const lockIcon = r.hasPassword ? '🔒 ' : (r.requireApproval ? '🛡️ ' : '🌐 ');
+              const tag = r.requireApproval ? ' [ต้องอนุมัติ]' : '';
+              opt.textContent = lockIcon + r.name + tag + ' (' + (r.onlineCount || 0) + ' คน)';
               roomSelect.appendChild(opt);
             });
             if (prevVal && availableRooms.some(function (r) { return r.id === prevVal; })) {
@@ -1058,6 +1194,10 @@
             showLoginAlert((res && res.error) ? res.error : 'ไม่สามารถเข้าห้องได้');
             return;
           }
+          if (res.pendingApproval) {
+            startWaitingForApproval(res.roomId, res.roomName || selectedId);
+            return;
+          }
           enterVoiceRoom(res);
         } catch (err) {
           showLoginAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
@@ -1092,8 +1232,10 @@
         try {
           const created = await gasPost({
             action: 'createRoom',
+            clientId: clientId,
             roomName: newName,
             password: newPass,
+            requireApproval: requireApprovalCheckbox ? requireApprovalCheckbox.checked : true,
             userName: userName
           });
           if (!created || !created.ok || !created.room) {
@@ -1139,28 +1281,164 @@
         }
       }
 
+      function startWaitingForApproval(targetRoomId, targetRoomName) {
+        waitingRoomId = targetRoomId;
+        loginView.classList.add('hidden');
+        roomView.classList.add('hidden');
+        waitingView.classList.remove('hidden');
+        waitingRoomText.textContent = 'กำลังรอผู้สร้างห้อง "' + targetRoomName + '" อนุมัติคำขอเข้าห้องของคุณ...';
+
+        if (approvalTimer) clearInterval(approvalTimer);
+        approvalTimer = setInterval(pollApprovalStatus, 1300);
+      }
+
+      async function pollApprovalStatus() {
+        if (!waitingRoomId) return;
+        try {
+          const res = await gasGet({
+            action: 'checkApproval',
+            roomId: waitingRoomId,
+            clientId: clientId,
+            userName: userName
+          });
+          if (!waitingRoomId) return;
+          if (res && res.status === 'approved') {
+            clearInterval(approvalTimer);
+            approvalTimer = null;
+            waitingRoomId = '';
+            waitingView.classList.add('hidden');
+            enterVoiceRoom(res);
+          } else if (res && res.status === 'rejected') {
+            clearInterval(approvalTimer);
+            approvalTimer = null;
+            waitingRoomId = '';
+            waitingView.classList.add('hidden');
+            loginView.classList.remove('hidden');
+            showLoginAlert(res.error || 'ผู้สร้างห้องปฏิเสธคำขอเข้าห้องของคุณ');
+            loadRoomList();
+          }
+        } catch (err) {}
+      }
+
+      function cancelWaitingForApproval() {
+        const rid = waitingRoomId;
+        waitingRoomId = '';
+        if (approvalTimer) {
+          clearInterval(approvalTimer);
+          approvalTimer = null;
+        }
+        waitingView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        if (rid) {
+          gasPost({ action: 'cancelJoin', roomId: rid, clientId: clientId }).catch(function () {});
+        }
+        loadRoomList();
+      }
+
+      function renderPendingRequests(list) {
+        if (!isHost || !Array.isArray(list) || list.length === 0) {
+          pendingPanel.classList.add('hidden');
+          pendingList.innerHTML = '';
+          knownPendingIds = {};
+          return;
+        }
+
+        // Play notification chime when a brand new requester arrives
+        let hasNew = false;
+        const nextKnown = {};
+        list.forEach(function (req) {
+          nextKnown[req.id] = true;
+          if (!knownPendingIds[req.id]) hasNew = true;
+        });
+        knownPendingIds = nextKnown;
+        if (hasNew) {
+          playBeep(784, 0.08);
+          setTimeout(function () { playBeep(1046, 0.1); }, 110);
+        }
+
+        pendingPanel.classList.remove('hidden');
+        pendingCount.textContent = list.length + ' คน';
+        pendingList.innerHTML = '';
+
+        list.forEach(function (req) {
+          const row = document.createElement('div');
+          row.className = 'pending-item';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'pending-name';
+          nameEl.textContent = '👤 ' + req.name;
+
+          const actions = document.createElement('div');
+          actions.className = 'pending-actions';
+
+          const okBtn = document.createElement('button');
+          okBtn.type = 'button';
+          okBtn.className = 'btn-approve';
+          okBtn.textContent = '✅ อนุมัติ';
+          okBtn.addEventListener('click', function () {
+            handleApproveDecision(req.id, req.name, true, okBtn);
+          });
+
+          const noBtn = document.createElement('button');
+          noBtn.type = 'button';
+          noBtn.className = 'btn-reject';
+          noBtn.textContent = '❌ ปฏิเสธ';
+          noBtn.addEventListener('click', function () {
+            handleApproveDecision(req.id, req.name, false, noBtn);
+          });
+
+          actions.appendChild(okBtn);
+          actions.appendChild(noBtn);
+          row.appendChild(nameEl);
+          row.appendChild(actions);
+          pendingList.appendChild(row);
+        });
+      }
+
+      async function handleApproveDecision(targetId, targetName, approve, btnEl) {
+        if (btnEl) btnEl.disabled = true;
+        try {
+          const res = await gasPost({
+            action: 'approveMember',
+            roomId: roomId,
+            roomToken: roomToken,
+            hostId: clientId,
+            targetId: targetId,
+            approve: approve
+          });
+          if (res && res.ok) {
+            addLog(approve ? ('✅ อนุมัติ ' + targetName + ' เข้าห้องแล้ว') : ('❌ ปฏิเสธ ' + targetName));
+            renderPendingRequests(res.pendingRequests || []);
+          }
+        } catch (err) {}
+      }
+
       function enterVoiceRoom(joinRes) {
         inRoom = true;
         roomId = joinRes.roomId;
         roomName = joinRes.roomName || joinRes.roomId;
         roomToken = joinRes.roomToken || '';
         roomHasPassword = !!joinRes.hasPassword;
+        isHost = !!joinRes.isHost;
         lastSeq = joinRes.seq || 0;
         lastPresenceUpdate = Date.now();
         isConnected = true;
+        knownPendingIds = {};
 
         loginPasswordInput.value = '';
         loginView.classList.add('hidden');
+        waitingView.classList.add('hidden');
         roomView.classList.remove('hidden');
 
-        currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : '🌐 ') + roomName;
-        currentUserSub.textContent = 'ผู้พูด: ' + userName;
+        currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : (joinRes.requireApproval ? '🛡️ ' : '🌐 ')) + roomName;
+        currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  👑 ผู้สร้างห้อง' : '');
         roomBadge.textContent = 'Room: ' + roomName;
         logList.innerHTML = '';
 
         setConnectionStatus('online', 'ออนไลน์');
         syncPeersWithUsers(joinRes.users || []);
         renderUsers(joinRes.users || []);
+        renderPendingRequests(joinRes.pendingRequests || []);
         addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
 
         scheduleNextPoll(POLL_FAST_MS);
@@ -1174,7 +1452,9 @@
         }
         isPolling = false;
         inRoom = false;
+        isHost = false;
         closeAllPeers();
+        renderPendingRequests([]);
 
         if (roomId) {
           gasGet({ action: 'leave', roomId: roomId, clientId: clientId }).catch(function () {});
@@ -1971,6 +2251,10 @@
             res.chunks.forEach(playIncomingChunk);
           }
 
+          if (isHost && Array.isArray(res.pendingRequests)) {
+            renderPendingRequests(res.pendingRequests);
+          }
+
           if (Array.isArray(res.users)) {
             syncPeersWithUsers(res.users);
             renderUsers(res.users);
@@ -2007,6 +2291,7 @@
       showCreateRoomBtn.addEventListener('click', function () { switchLoginMode('create'); });
       backToJoinBtn.addEventListener('click', function () { switchLoginMode('join'); });
       createSubmitBtn.addEventListener('click', handleCreateRoomSubmit);
+      cancelWaitBtn.addEventListener('click', cancelWaitingForApproval);
       logoutBtn.addEventListener('click', exitVoiceRoom);
 
       loginPasswordInput.addEventListener('keydown', function (e) {

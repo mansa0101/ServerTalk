@@ -9,6 +9,8 @@ const CHUNK_TTL_SEC = 60;        // Keep audio chunks for 60s
 const META_TTL_SEC = 3600;       // Keep room sequence metadata for 1 hour
 const USERS_TTL_SEC = 300;       // Keep room presence list for 5 minutes
 const SIGNAL_TTL_SEC = 45;       // Keep WebRTC signaling messages for 45s
+const PENDING_TTL_SEC = 300;     // Keep join requests for 5 minutes
+const APPROVED_TTL_SEC = 3600;   // Remember approved members for 1 hour
 const USER_STALE_MS = 15000;     // Consider user offline after 15s without poll
 const MAX_CATCHUP_CHUNKS = 6;    // Max chunks returned per poll
 const MAX_CHUNK_B64_LEN = 95000; // Stay safely under CacheService 100KB limit
@@ -59,6 +61,12 @@ function handleApiAction_(action, data) {
       return createRoom(data);
     case 'join':
       return joinRoom(data.roomId || data.room, data.clientId, data.userName, data.password);
+    case 'checkApproval':
+      return checkApproval(data.roomId || data.room, data.clientId, data.userName);
+    case 'approveMember':
+      return approveMember(data);
+    case 'cancelJoin':
+      return cancelJoin(data.roomId || data.room, data.clientId);
     case 'push':
       return pushAudioChunk(data);
     case 'poll':
@@ -114,6 +122,7 @@ function listRooms() {
       id: r.id,
       name: r.name,
       hasPassword: !!r.hasPassword,
+      requireApproval: !!r.requireApproval,
       onlineCount: activeUsers.length,
       createdAt: r.createdAt || 0
     };
@@ -136,6 +145,8 @@ function createRoom(payload) {
   const rawName = payload && payload.roomName ? String(payload.roomName).trim() : '';
   const password = payload && payload.password !== undefined ? String(payload.password).trim() : '';
   const createdBy = sanitizeName_(payload && payload.userName ? payload.userName : 'User');
+  const hostId = sanitizeId_(payload && payload.clientId ? payload.clientId : 'host');
+  const requireApproval = payload && payload.requireApproval === false ? false : true;
 
   const cleanName = rawName.replace(/[<>]/g, '').slice(0, 40);
   if (!cleanName) {
@@ -175,6 +186,8 @@ function createRoom(payload) {
       name: cleanName,
       hasPassword: hasPassword,
       passHash: passHash,
+      requireApproval: requireApproval,
+      hostId: hostId,
       createdBy: createdBy,
       createdAt: Date.now()
     };
@@ -189,8 +202,10 @@ function createRoom(payload) {
         id: roomObj.id,
         name: roomObj.name,
         hasPassword: roomObj.hasPassword,
+        requireApproval: roomObj.requireApproval,
         onlineCount: 0
       },
+      isHost: true,
       roomToken: token
     };
   } finally {
@@ -199,7 +214,7 @@ function createRoom(payload) {
 }
 
 /**
- * Join a voice room (verifies room password if protected) and return roomToken + current state.
+ * Join a voice room (verifies password and enforces creator approval if enabled).
  */
 function joinRoom(roomId, clientId, userName, password) {
   const room = sanitizeRoomId_(roomId);
@@ -221,20 +236,149 @@ function joinRoom(roomId, clientId, userName, password) {
 
   const cache = CacheService.getScriptCache();
   const now = Date.now();
+  const isHost = Boolean(roomObj.hostId && roomObj.hostId === cid);
+
+  // If room requires creator approval and requester is not host nor already approved
+  if (roomObj.requireApproval && !isHost && !isMemberApproved_(cache, room, cid)) {
+    upsertPendingRequest_(cache, room, cid, name, 'pending', now);
+    return {
+      ok: true,
+      pendingApproval: true,
+      roomId: room,
+      roomName: roomObj.name,
+      hasPassword: !!roomObj.hasPassword,
+      message: 'ส่งคำขอเข้าห้องแล้ว กรุณารอผู้สร้างห้องอนุมัติ...'
+    };
+  }
+
   const meta = getRoomMeta_(cache, room);
   const users = updateUserPresence_(cache, room, cid, name, false, now);
   const token = makeRoomToken_(room, roomObj.passHash || '');
+  const pendingRequests = isHost ? getPendingList_(cache, room) : [];
 
   return {
     ok: true,
+    pendingApproval: false,
+    isHost: isHost,
+    requireApproval: !!roomObj.requireApproval,
     roomId: room,
     roomName: roomObj.name,
     hasPassword: !!roomObj.hasPassword,
     roomToken: token,
     seq: meta.seq,
     users: users,
+    pendingRequests: pendingRequests,
     serverTime: now
   };
+}
+
+/**
+ * Waiting member polls this endpoint to see if the host approved or rejected them.
+ */
+function checkApproval(roomId, clientId, userName) {
+  const room = sanitizeRoomId_(roomId);
+  const cid = sanitizeId_(clientId);
+  const name = sanitizeName_(userName);
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  if (!roomObj) {
+    return { ok: false, status: 'rejected', error: 'ไม่พบห้องนี้ในระบบ' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const now = Date.now();
+
+  if (isMemberApproved_(cache, room, cid) || (roomObj.hostId && roomObj.hostId === cid)) {
+    const meta = getRoomMeta_(cache, room);
+    const users = updateUserPresence_(cache, room, cid, name, false, now);
+    const token = makeRoomToken_(room, roomObj.passHash || '');
+    return {
+      ok: true,
+      status: 'approved',
+      isHost: roomObj.hostId === cid,
+      requireApproval: !!roomObj.requireApproval,
+      roomId: room,
+      roomName: roomObj.name,
+      hasPassword: !!roomObj.hasPassword,
+      roomToken: token,
+      seq: meta.seq,
+      users: users,
+      serverTime: now
+    };
+  }
+
+  const map = getPendingMap_(cache, room);
+  const entry = map[cid];
+  if (entry && entry.status === 'rejected') {
+    return { ok: true, status: 'rejected', error: 'ผู้สร้างห้องปฏิเสธคำขอเข้าห้องของคุณ' };
+  }
+
+  // Refresh pending timestamp so request stays alive while waiting
+  if (!entry) {
+    upsertPendingRequest_(cache, room, cid, name, 'pending', now);
+  }
+  return { ok: true, status: 'pending' };
+}
+
+/**
+ * Room creator approves or rejects a pending member request.
+ */
+function approveMember(payload) {
+  const room = sanitizeRoomId_(payload && (payload.roomId || payload.room));
+  const hostId = sanitizeId_(payload && (payload.hostId || payload.clientId));
+  const targetId = sanitizeId_(payload && payload.targetId);
+  const approve = payload && (payload.approve === true || payload.approve === 'true' || payload.approve === '1');
+
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  if (!roomObj) {
+    return { ok: false, error: 'ไม่พบห้องนี้' };
+  }
+  if (!roomObj.hostId || roomObj.hostId !== hostId) {
+    return { ok: false, error: 'เฉพาะผู้สร้างห้องเท่านั้นที่สามารถอนุมัติสมาชิกได้' };
+  }
+  if (!verifyRoomToken_(room, payload && payload.roomToken)) {
+    return { ok: false, error: 'Unauthorized' };
+  }
+
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+  if (lock.tryLock(3000)) {
+    try {
+      const map = getPendingMap_(cache, room);
+      if (approve) {
+        markMemberApproved_(cache, room, targetId);
+        if (map[targetId]) delete map[targetId];
+      } else {
+        if (map[targetId]) {
+          map[targetId].status = 'rejected';
+          map[targetId].updatedAt = Date.now();
+        } else {
+          map[targetId] = { id: targetId, name: '', status: 'rejected', updatedAt: Date.now() };
+        }
+      }
+      cache.put(keyPending_(room), JSON.stringify(map), PENDING_TTL_SEC);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return { ok: true, pendingRequests: getPendingList_(cache, room) };
+}
+
+/**
+ * Cancel a pending join request.
+ */
+function cancelJoin(roomId, clientId) {
+  const room = sanitizeRoomId_(roomId);
+  const cid = sanitizeId_(clientId);
+  const cache = CacheService.getScriptCache();
+  const map = getPendingMap_(cache, room);
+  if (map[cid]) {
+    delete map[cid];
+    cache.put(keyPending_(room), JSON.stringify(map), PENDING_TTL_SEC);
+  }
+  return { ok: true };
 }
 
 /* ==================== Voice Relay & WebRTC Signaling ==================== */
@@ -384,8 +528,14 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
   const metaKey = keyMeta_(room);
   const usersKey = keyUsers_(room);
   const sigKey = keySignal_(room, cid);
+  const pendingKey = keyPending_(room);
 
-  const baseMap = cache.getAll([metaKey, usersKey, sigKey]);
+  const roomsMap = getRoomsMap_();
+  const roomObj = roomsMap[room];
+  const isHost = Boolean(roomObj && roomObj.hostId && roomObj.hostId === cid);
+
+  const batchKeys = isHost ? [metaKey, usersKey, sigKey, pendingKey] : [metaKey, usersKey, sigKey];
+  const baseMap = cache.getAll(batchKeys);
 
   let currentSeq = 0;
   if (baseMap[metaKey]) {
@@ -433,12 +583,15 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence, roo
     users = parseActiveUsersFromRaw_(baseMap[usersKey], now);
   }
 
+  const pendingRequests = isHost ? parsePendingListFromRaw_(baseMap[pendingKey]) : [];
+
   return {
     ok: true,
     seq: currentSeq,
     chunks: chunks,
     signals: signals,
     users: users,
+    pendingRequests: pendingRequests,
     serverTime: now
   };
 }
@@ -498,7 +651,7 @@ function verifyRoomToken_(roomId, token) {
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[roomId];
   if (!roomObj) return false;
-  if (!roomObj.hasPassword) return true;
+  if (!roomObj.hasPassword && !roomObj.requireApproval) return true;
   if (!token) return false;
   return String(token) === makeRoomToken_(roomId, roomObj.passHash || '');
 }
@@ -544,6 +697,76 @@ function keyUsers_(room) {
 
 function keySignal_(room, clientId) {
   return 'st:' + room + ':sig:' + clientId;
+}
+
+function keyPending_(room) {
+  return 'st:' + room + ':pending';
+}
+
+function keyApproved_(room) {
+  return 'st:' + room + ':approved';
+}
+
+function getPendingMap_(cache, room) {
+  const raw = cache.get(keyPending_(room));
+  if (!raw) return {};
+  try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+}
+
+function upsertPendingRequest_(cache, room, cid, name, status, now) {
+  const lock = LockService.getScriptLock();
+  if (lock.tryLock(2500)) {
+    try {
+      const map = getPendingMap_(cache, room);
+      map[cid] = { id: cid, name: name, status: status, requestedAt: now };
+      cache.put(keyPending_(room), JSON.stringify(map), PENDING_TTL_SEC);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+}
+
+function parsePendingListFromRaw_(raw) {
+  if (!raw) return [];
+  try {
+    const map = JSON.parse(raw) || {};
+    const list = [];
+    const ids = Object.keys(map);
+    for (let i = 0; i < ids.length; i++) {
+      const p = map[ids[i]];
+      if (p && p.status === 'pending') {
+        list.push({ id: p.id, name: p.name, requestedAt: p.requestedAt || 0 });
+      }
+    }
+    return list;
+  } catch (e) {
+    return [];
+  }
+}
+
+function getPendingList_(cache, room) {
+  return parsePendingListFromRaw_(cache.get(keyPending_(room)));
+}
+
+function isMemberApproved_(cache, room, cid) {
+  const raw = cache.get(keyApproved_(room));
+  if (!raw) return false;
+  try {
+    const map = JSON.parse(raw) || {};
+    return !!map[cid];
+  } catch (e) {
+    return false;
+  }
+}
+
+function markMemberApproved_(cache, room, cid) {
+  let map = {};
+  const raw = cache.get(keyApproved_(room));
+  if (raw) {
+    try { map = JSON.parse(raw) || {}; } catch (e) { map = {}; }
+  }
+  map[cid] = Date.now();
+  cache.put(keyApproved_(room), JSON.stringify(map), APPROVED_TTL_SEC);
 }
 
 function getRoomMeta_(cache, room) {
