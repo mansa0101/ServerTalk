@@ -5,11 +5,12 @@
  * connected to the Web App hears whoever presses the microphone button.
  */
 
-const CHUNK_TTL_SEC = 120;      // Keep audio chunks for 2 minutes
+const CHUNK_TTL_SEC = 60;       // Keep audio chunks for 60s
 const META_TTL_SEC = 3600;      // Keep room sequence metadata for 1 hour
 const USERS_TTL_SEC = 300;      // Keep room presence list for 5 minutes
+const SIGNAL_TTL_SEC = 45;      // Keep WebRTC signaling messages for 45s
 const USER_STALE_MS = 15000;    // Consider user offline after 15s without poll
-const MAX_CATCHUP_CHUNKS = 8;   // Max chunks returned per poll
+const MAX_CATCHUP_CHUNKS = 6;   // Max chunks returned per poll
 const MAX_CHUNK_B64_LEN = 95000; // Stay safely under CacheService 100KB limit
 
 /**
@@ -73,6 +74,8 @@ function handleApiAction_(action, data) {
       );
     case 'leave':
       return leaveRoom(data.roomId || data.room, data.clientId);
+    case 'signal':
+      return sendSignal(data);
     default:
       return { ok: false, error: 'Unknown action: ' + action };
   }
@@ -182,7 +185,48 @@ function setSpeakingState(roomId, clientId, userName, speaking) {
 }
 
 /**
- * Poll for any new audio chunks after lastSeq and refresh room presence.
+ * Enqueue a WebRTC signaling message (offer, answer, ice) for a target peer.
+ */
+function sendSignal(payload) {
+  if (!payload || !payload.toId || !payload.fromId || !payload.type) {
+    return { ok: false, error: 'Invalid signal payload' };
+  }
+  const room = sanitizeRoomId_(payload.roomId || payload.room);
+  const fromId = sanitizeId_(payload.fromId);
+  const toId = sanitizeId_(payload.toId);
+  const sigKey = keySignal_(room, toId);
+  const cache = CacheService.getScriptCache();
+  const lock = LockService.getScriptLock();
+
+  const msg = {
+    fromId: fromId,
+    type: String(payload.type).slice(0, 16),
+    data: payload.data || null,
+    ts: Date.now()
+  };
+
+  if (lock.tryLock(2000)) {
+    try {
+      let queue = [];
+      const raw = cache.get(sigKey);
+      if (raw) {
+        try { queue = JSON.parse(raw) || []; } catch (e) { queue = []; }
+      }
+      queue.push(msg);
+      if (queue.length > 30) {
+        queue = queue.slice(queue.length - 30);
+      }
+      cache.put(sigKey, JSON.stringify(queue), SIGNAL_TTL_SEC);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * Poll for any new audio chunks after lastSeq, pending WebRTC signals, and room presence.
+ * Uses batched cache.getAll() to minimize GAS latency.
  */
 function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
   const room = sanitizeRoomId_(roomId);
@@ -192,17 +236,28 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
   const cache = CacheService.getScriptCache();
   const now = Date.now();
 
-  const meta = getRoomMeta_(cache, room);
-  const currentSeq = meta.seq;
-  const chunks = [];
+  const metaKey = keyMeta_(room);
+  const usersKey = keyUsers_(room);
+  const sigKey = keySignal_(room, cid);
 
+  // Single batched cache read for meta, users, and pending signals
+  const baseMap = cache.getAll([metaKey, usersKey, sigKey]);
+
+  let currentSeq = 0;
+  if (baseMap[metaKey]) {
+    try {
+      currentSeq = Number(JSON.parse(baseMap[metaKey]).seq) || 0;
+    } catch (e) {}
+  }
+
+  // Fetch missing audio chunks in one batched getAll call
+  const chunks = [];
   if (currentSeq > prevSeq) {
     const startSeq = Math.max(prevSeq + 1, currentSeq - MAX_CATCHUP_CHUNKS + 1);
     const keys = [];
     for (let s = startSeq; s <= currentSeq; s++) {
       keys.push(keyChunk_(room, s));
     }
-
     if (keys.length > 0) {
       const rawMap = cache.getAll(keys);
       for (let s = startSeq; s <= currentSeq; s++) {
@@ -210,25 +265,37 @@ function pollRoom(roomId, clientId, userName, lastSeq, shouldUpdatePresence) {
         if (raw) {
           try {
             chunks.push(JSON.parse(raw));
-          } catch (err) {
-            // Ignore malformed chunk
-          }
+          } catch (err) {}
         }
       }
     }
   }
 
+  // Pop pending WebRTC signals for this client
+  let signals = [];
+  if (baseMap[sigKey]) {
+    try {
+      signals = JSON.parse(baseMap[sigKey]) || [];
+    } catch (e) {
+      signals = [];
+    }
+    if (signals.length > 0) {
+      cache.remove(sigKey);
+    }
+  }
+
   let users;
   if (shouldUpdatePresence) {
-    users = updateUserPresence_(cache, room, cid, name, null, now);
+    users = updateUserPresenceFromRaw_(cache, usersKey, baseMap[usersKey], cid, name, null, now);
   } else {
-    users = getActiveUsers_(cache, room, now);
+    users = parseActiveUsersFromRaw_(baseMap[usersKey], now);
   }
 
   return {
     ok: true,
     seq: currentSeq,
     chunks: chunks,
+    signals: signals,
     users: users,
     serverTime: now
   };
@@ -271,6 +338,10 @@ function keyUsers_(room) {
   return 'st:' + room + ':users';
 }
 
+function keySignal_(room, clientId) {
+  return 'st:' + room + ':sig:' + clientId;
+}
+
 function getRoomMeta_(cache, room) {
   const raw = cache.get(keyMeta_(room));
   if (!raw) return { seq: 0, updatedAt: 0 };
@@ -287,8 +358,11 @@ function getRoomMeta_(cache, room) {
 
 function updateUserPresence_(cache, room, clientId, userName, speakingOrNull, now) {
   const usersKey = keyUsers_(room);
+  return updateUserPresenceFromRaw_(cache, usersKey, cache.get(usersKey), clientId, userName, speakingOrNull, now);
+}
+
+function updateUserPresenceFromRaw_(cache, usersKey, raw, clientId, userName, speakingOrNull, now) {
   let map = {};
-  const raw = cache.get(usersKey);
   if (raw) {
     try {
       map = JSON.parse(raw) || {};
@@ -334,8 +408,7 @@ function updateUserPresence_(cache, room, clientId, userName, speakingOrNull, no
   return list;
 }
 
-function getActiveUsers_(cache, room, now) {
-  const raw = cache.get(keyUsers_(room));
+function parseActiveUsersFromRaw_(raw, now) {
   if (!raw) return [];
   try {
     const map = JSON.parse(raw) || {};

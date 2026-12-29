@@ -566,12 +566,12 @@
       'use strict';
 
       // ==================== Configuration ====================
-      const TARGET_SAMPLE_RATE = 12000;   // 12 kHz mono u-law = 12 KB/s raw (~16 KB/s base64)
-      const CHUNK_DURATION_MS = 1000;     // Flush chunk every 1.0s while speaking
-      const MIN_CHUNK_SAMPLES = 800;      // Minimum samples to send (~66ms)
-      const POLL_FAST_MS = 850;           // Poll interval while active
-      const POLL_IDLE_MS = 1400;          // Poll interval when quiet
-      const PRESENCE_INTERVAL_MS = 4500;  // Refresh presence in cache every 4.5s
+      const TARGET_SAMPLE_RATE = 8000;    // 8 kHz mono u-law (compact & fast)
+      const CHUNK_DURATION_MS = 450;      // Flush chunk every 450ms while speaking
+      const MIN_CHUNK_SAMPLES = 400;      // Minimum samples to send
+      const POLL_FAST_MS = 350;           // Poll interval while active
+      const POLL_IDLE_MS = 950;           // Poll interval when quiet
+      const PRESENCE_INTERVAL_MS = 4000;  // Refresh presence in cache every 4s
 
       // ==================== State ====================
       const clientId = loadOrCreateClientId();

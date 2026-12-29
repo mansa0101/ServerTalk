@@ -79,22 +79,29 @@
       color: var(--muted);
     }
 
+    .status-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 11px;
+      padding: 5px 10px;
       border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border);
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--muted);
     }
 
     .status-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--amber);
     }
@@ -102,6 +109,12 @@
     .status-pill.online .status-dot {
       background: var(--green);
       box-shadow: 0 0 8px var(--green);
+    }
+
+    .status-pill.p2p {
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
     }
 
     .status-pill.error .status-dot {
@@ -450,12 +463,15 @@
         <div class="logo">ST</div>
         <div>
           <div class="brand-title">ServTalk</div>
-          <div class="brand-sub">GAS Live Push-to-Talk (Direct Mic)</div>
+          <div class="brand-sub">Ultra-Low-Latency Voice</div>
         </div>
       </div>
-      <div id="statusPill" class="status-pill">
-        <span class="status-dot"></span>
-        <span id="statusText">กำลังเชื่อมต่อ...</span>
+      <div class="status-group">
+        <div id="statusPill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="statusText">กำลังเชื่อมต่อ...</span>
+        </div>
+        <div id="modePill" class="status-pill">☁️ GAS Relay</div>
       </div>
     </div>
 
@@ -496,7 +512,7 @@
         </button>
       </div>
 
-      <div class="ptt-hint">กดปุ่มไมค์ค้างไว้ หรือกดปุ่ม <b>Space</b> บนคีย์บอร์ด (ทุกคนในห้องจะได้ยิน)</div>
+      <div class="ptt-hint">กดปุ่มไมค์ค้างไว้ หรือกดปุ่ม <b>Space</b> บนคีย์บอร์ด (ระบบจะใช้ P2P เสียงสด ~0.1 วิ อัตโนมัติ)</div>
 
       <div class="controls-grid">
         <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
@@ -531,22 +547,33 @@
     </div>
   </div>
 
+  <!-- Hidden container for WebRTC remote audio streams -->
+  <div id="remoteAudioContainer" style="display:none;"></div>
+
   <script>
     (function () {
       'use strict';
 
-      // ==================== GAS Server Endpoint ====================
-      // Uses the SAME permanent GAS Web App URL (can also override via ?api=...)
+      // ==================== Configuration ====================
       const urlParams = new URLSearchParams(window.location.search);
       const GAS_API_URL = urlParams.get('api') ||
         'https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec';
 
-      const TARGET_SAMPLE_RATE = 12000;
-      const CHUNK_DURATION_MS = 1000;
-      const MIN_CHUNK_SAMPLES = 800;
-      const POLL_FAST_MS = 850;
-      const POLL_IDLE_MS = 1400;
-      const PRESENCE_INTERVAL_MS = 4500;
+      // Fast GAS Relay tuning (fallback when WebRTC P2P is unavailable)
+      const TARGET_SAMPLE_RATE = 8000;    // 8 kHz G.711 telephony voice (compact & fast)
+      const CHUNK_DURATION_MS = 450;      // Flush every 450ms (cut delay in half!)
+      const MIN_CHUNK_SAMPLES = 400;
+      const POLL_FAST_MS = 350;           // Rapid poll when active or signaling
+      const POLL_IDLE_MS = 950;           // Moderate poll when idle
+      const PRESENCE_INTERVAL_MS = 4000;
+
+      const RTC_CONFIG = {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+      };
 
       // ==================== GAS Fetch Transport (CORS-Free) ====================
       async function gasGet(params) {
@@ -578,6 +605,7 @@
       let pollTimer = null;
       let lastPresenceUpdate = 0;
       let lastActivityAt = 0;
+      let latestUsers = [];
 
       let audioCtx = null;
       let masterGain = null;
@@ -594,7 +622,11 @@
       let micSinkGain = null;
       let recordedSamples = [];
       let flushTimer = null;
-      let uploadQueue = Promise.resolve();
+      let activeUploads = 0;
+
+      // WebRTC P2P State: peerId -> { pc, sender, audioEl, connected, pendingIce, remoteDescSet }
+      const peers = {};
+      let silentTrack = null;
 
       const senderPlayHead = {};
       const activeReceivers = {};
@@ -602,6 +634,7 @@
       // ==================== DOM ====================
       const statusPill = document.getElementById('statusPill');
       const statusText = document.getElementById('statusText');
+      const modePill = document.getElementById('modePill');
       const unlockBanner = document.getElementById('unlockBanner');
       const nameInput = document.getElementById('nameInput');
       const roomInput = document.getElementById('roomInput');
@@ -621,6 +654,7 @@
       const userChips = document.getElementById('userChips');
       const logList = document.getElementById('logList');
       const roomBadge = document.getElementById('roomBadge');
+      const remoteAudioContainer = document.getElementById('remoteAudioContainer');
 
       nameInput.value = userName;
       roomInput.value = roomId;
@@ -673,7 +707,7 @@
         }
       }
 
-      // ==================== AudioContext ====================
+      // ==================== AudioContext & Silent Track ====================
       function ensureAudioContext() {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -690,10 +724,35 @@
         return audioCtx;
       }
 
+      function getSilentTrack() {
+        if (silentTrack && silentTrack.readyState === 'live') return silentTrack;
+        try {
+          const ctx = ensureAudioContext();
+          const dest = ctx.createMediaStreamDestination();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain);
+          gain.connect(dest);
+          osc.start();
+          silentTrack = dest.stream.getAudioTracks()[0];
+          return silentTrack;
+        } catch (e) {
+          return null;
+        }
+      }
+
       function markAudioUnlocked() {
         if (!isAudioUnlocked && audioCtx && audioCtx.state === 'running') {
           isAudioUnlocked = true;
           unlockBanner.classList.add('hidden');
+          // Resume any remote WebRTC audio elements
+          Object.keys(peers).forEach(function (pid) {
+            const el = peers[pid] && peers[pid].audioEl;
+            if (el && el.paused && el.srcObject) {
+              el.play().catch(function () {});
+            }
+          });
         }
       }
 
@@ -715,7 +774,225 @@
         } catch (e) {}
       }
 
-      // ==================== G.711 u-law Codec ====================
+      // ==================== WebRTC P2P Mesh (Ultra-Low Latency ~0.1s) ====================
+      function sendSignalToPeer(toId, type, data) {
+        lastActivityAt = Date.now();
+        gasPost({
+          action: 'signal',
+          roomId: roomId,
+          fromId: clientId,
+          toId: toId,
+          type: type,
+          data: data
+        }).catch(function () {});
+      }
+
+      function updateModeBadge() {
+        const otherIds = latestUsers.filter(function (u) { return u.id !== clientId; }).map(function (u) { return u.id; });
+        const p2pCount = otherIds.filter(function (id) { return peers[id] && peers[id].connected; }).length;
+
+        if (otherIds.length > 0 && p2pCount === otherIds.length) {
+          modePill.className = 'status-pill p2p';
+          modePill.textContent = '⚡ P2P สด (~0.1s)';
+        } else if (p2pCount > 0) {
+          modePill.className = 'status-pill p2p';
+          modePill.textContent = '⚡ P2P ' + p2pCount + '/' + otherIds.length;
+        } else {
+          modePill.className = 'status-pill';
+          modePill.textContent = '☁️ GAS Relay (เร็ว)';
+        }
+      }
+
+      function allOtherPeersUseP2P() {
+        const others = latestUsers.filter(function (u) { return u.id !== clientId; });
+        if (others.length === 0) return false;
+        return others.every(function (u) { return peers[u.id] && peers[u.id].connected; });
+      }
+
+      function getActiveLocalTrack() {
+        if (isTalking && micStream) {
+          const t = micStream.getAudioTracks()[0];
+          if (t && t.readyState === 'live') {
+            t.enabled = true;
+            return t;
+          }
+        }
+        return getSilentTrack();
+      }
+
+      function updateAllPeerTracks() {
+        const track = getActiveLocalTrack();
+        if (!track) return;
+        Object.keys(peers).forEach(function (pid) {
+          const p = peers[pid];
+          if (p && p.sender) {
+            p.sender.replaceTrack(track).catch(function () {});
+          }
+        });
+      }
+
+      function createPeerConnection(peerId) {
+        if (peers[peerId]) return peers[peerId];
+        if (typeof RTCPeerConnection === 'undefined') return null;
+
+        const pc = new RTCPeerConnection(RTC_CONFIG);
+        const audioEl = document.createElement('audio');
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        audioEl.muted = isSpeakerMuted;
+        audioEl.volume = Math.min(1, Number(volumeSlider.value) / 100);
+        remoteAudioContainer.appendChild(audioEl);
+
+        const peerObj = {
+          pc: pc,
+          sender: null,
+          audioEl: audioEl,
+          connected: false,
+          pendingIce: [],
+          remoteDescSet: false
+        };
+        peers[peerId] = peerObj;
+
+        // Attach silent or live mic track upfront so PTT switching uses replaceTrack (<5ms!)
+        const initialTrack = getActiveLocalTrack();
+        if (initialTrack) {
+          peerObj.sender = pc.addTrack(initialTrack);
+        } else {
+          pc.addTransceiver('audio', { direction: 'sendrecv' });
+        }
+
+        pc.onicecandidate = function (ev) {
+          if (ev.candidate) {
+            sendSignalToPeer(peerId, 'ice', ev.candidate.toJSON());
+          }
+        };
+
+        pc.ontrack = function (ev) {
+          const stream = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+          audioEl.srcObject = stream;
+          audioEl.muted = isSpeakerMuted;
+          audioEl.volume = Math.min(1, Number(volumeSlider.value) / 100);
+          audioEl.play().catch(function () {
+            unlockBanner.classList.remove('hidden');
+          });
+        };
+
+        pc.onconnectionstatechange = function () {
+          const st = pc.connectionState;
+          const wasConnected = peerObj.connected;
+          peerObj.connected = (st === 'connected');
+          if (peerObj.connected && !wasConnected) {
+            addLog('⚡ เชื่อมต่อเสียงสด P2P สำเร็จ (~0.1s)');
+          }
+          if (st === 'failed' || st === 'closed') {
+            closePeer(peerId);
+          }
+          updateModeBadge();
+        };
+
+        pc.oniceconnectionstatechange = function () {
+          const st = pc.iceConnectionState;
+          if (st === 'connected' || st === 'completed') {
+            peerObj.connected = true;
+            updateModeBadge();
+          } else if (st === 'failed' || st === 'closed') {
+            peerObj.connected = false;
+            updateModeBadge();
+          }
+        };
+
+        return peerObj;
+      }
+
+      function closePeer(peerId) {
+        const p = peers[peerId];
+        if (!p) return;
+        try { p.pc.close(); } catch (e) {}
+        if (p.audioEl && p.audioEl.parentNode) {
+          p.audioEl.srcObject = null;
+          p.audioEl.parentNode.removeChild(p.audioEl);
+        }
+        delete peers[peerId];
+        updateModeBadge();
+      }
+
+      function closeAllPeers() {
+        Object.keys(peers).forEach(closePeer);
+      }
+
+      async function initiatePeerOffer(peerId) {
+        const p = createPeerConnection(peerId);
+        if (!p) return;
+        try {
+          const offer = await p.pc.createOffer();
+          await p.pc.setLocalDescription(offer);
+          sendSignalToPeer(peerId, 'offer', p.pc.localDescription.toJSON());
+        } catch (err) {}
+      }
+
+      async function handleIncomingSignal(sig) {
+        if (!sig || !sig.fromId || sig.fromId === clientId) return;
+        const fromId = sig.fromId;
+        lastActivityAt = Date.now();
+
+        if (sig.type === 'offer') {
+          if (peers[fromId]) closePeer(fromId);
+          const p = createPeerConnection(fromId);
+          if (!p) return;
+          try {
+            await p.pc.setRemoteDescription(new RTCSessionDescription(sig.data));
+            p.remoteDescSet = true;
+            for (let i = 0; i < p.pendingIce.length; i++) {
+              await p.pc.addIceCandidate(new RTCIceCandidate(p.pendingIce[i])).catch(function () {});
+            }
+            p.pendingIce = [];
+            const answer = await p.pc.createAnswer();
+            await p.pc.setLocalDescription(answer);
+            sendSignalToPeer(fromId, 'answer', p.pc.localDescription.toJSON());
+          } catch (err) {}
+        } else if (sig.type === 'answer') {
+          const p = peers[fromId];
+          if (!p || p.pc.signalingState !== 'have-local-offer') return;
+          try {
+            await p.pc.setRemoteDescription(new RTCSessionDescription(sig.data));
+            p.remoteDescSet = true;
+            for (let i = 0; i < p.pendingIce.length; i++) {
+              await p.pc.addIceCandidate(new RTCIceCandidate(p.pendingIce[i])).catch(function () {});
+            }
+            p.pendingIce = [];
+          } catch (err) {}
+        } else if (sig.type === 'ice') {
+          const p = peers[fromId];
+          if (!p || !sig.data) return;
+          if (p.remoteDescSet) {
+            p.pc.addIceCandidate(new RTCIceCandidate(sig.data)).catch(function () {});
+          } else {
+            p.pendingIce.push(sig.data);
+          }
+        }
+      }
+
+      function syncPeersWithUsers(users) {
+        latestUsers = Array.isArray(users) ? users : [];
+        const activeIds = {};
+        latestUsers.forEach(function (u) {
+          activeIds[u.id] = true;
+          if (u.id !== clientId && !peers[u.id]) {
+            // Deterministic initiator: smaller clientId sends the offer
+            if (clientId < u.id) {
+              initiatePeerOffer(u.id);
+            }
+          }
+        });
+        Object.keys(peers).forEach(function (pid) {
+          if (!activeIds[pid]) {
+            closePeer(pid);
+          }
+        });
+        updateModeBadge();
+      }
+
+      // ==================== G.711 u-law Codec (Fast GAS Relay Fallback) ====================
       const MULAW_BIAS = 0x84;
       const MULAW_CLIP = 32635;
 
@@ -784,10 +1061,15 @@
         return out;
       }
 
-      // ==================== Playback ====================
+      // ==================== GAS Relay Playback ====================
       function playIncomingChunk(chunk) {
         if (isSpeakerMuted) return;
         if (!isLoopback && chunk.senderId === clientId) return;
+
+        // Avoid double audio if we already have a live WebRTC P2P stream from this sender
+        if (chunk.senderId !== clientId && peers[chunk.senderId] && peers[chunk.senderId].connected) {
+          return;
+        }
 
         const ctx = ensureAudioContext();
         if (ctx.state !== 'running') {
@@ -807,8 +1089,12 @@
         source.connect(masterGain);
 
         const now = ctx.currentTime;
-        const prevEnd = senderPlayHead[chunk.senderId] || 0;
-        const startAt = Math.max(now + 0.03, prevEnd);
+        let prevEnd = senderPlayHead[chunk.senderId] || 0;
+        // Prevent latency drift if buffer fell behind
+        if (prevEnd - now > 1.2) {
+          prevEnd = now + 0.015;
+        }
+        const startAt = Math.max(now + 0.015, prevEnd);
         source.start(startAt);
 
         const endAt = startAt + buffer.duration;
@@ -819,7 +1105,7 @@
         } else {
           clearTimeout(activeReceivers[chunk.senderId].timer);
         }
-        const clearDelayMs = Math.max(300, Math.ceil((endAt - now) * 1000) + 250);
+        const clearDelayMs = Math.max(250, Math.ceil((endAt - now) * 1000) + 200);
         activeReceivers[chunk.senderId] = {
           name: chunk.senderName,
           timer: setTimeout(function () {
@@ -831,21 +1117,28 @@
       }
 
       function updateSpeakingUI() {
-        const names = Object.keys(activeReceivers).map(function (k) {
+        const relayNames = Object.keys(activeReceivers).map(function (k) {
           return activeReceivers[k].name;
         });
+        const p2pSpeakers = latestUsers
+          .filter(function (u) { return u.id !== clientId && u.speaking; })
+          .map(function (u) { return u.name; });
+
+        const allSpeakerNames = Array.from(new Set(relayNames.concat(p2pSpeakers)));
 
         if (isTalking) {
           pttWrap.classList.add('talking');
           pttWrap.classList.remove('receiving');
           speakingStatus.className = 'speaking-status transmitting';
-          speakingStatus.textContent = '🔴 กำลังออกอากาศเสียงของคุณ...';
+          speakingStatus.textContent = allOtherPeersUseP2P()
+            ? '🔴 กำลังพูดสด (P2P ~0.1s)...'
+            : '🔴 กำลังออกอากาศเสียงของคุณ...';
           pttLabel.textContent = isMicLocked ? 'แตะเพื่อหยุดพูด' : 'กำลังพูด...';
-        } else if (names.length > 0) {
+        } else if (allSpeakerNames.length > 0) {
           pttWrap.classList.remove('talking');
           pttWrap.classList.add('receiving');
           speakingStatus.className = 'speaking-status active';
-          speakingStatus.textContent = '🔊 กำลังรับฟัง: ' + names.join(', ');
+          speakingStatus.textContent = '🔊 กำลังรับฟัง: ' + allSpeakerNames.join(', ');
           pttLabel.textContent = 'กดค้างเพื่อพูด';
         } else {
           pttWrap.classList.remove('talking', 'receiving');
@@ -884,21 +1177,38 @@
 
           isTalking = true;
           recordedSamples = [];
-          playBeep(880, 0.08);
+
+          // Immediately switch WebRTC P2P peers to live microphone (<5ms!)
+          updateAllPeerTracks();
+
+          playBeep(880, 0.06);
           updateSpeakingUI();
           addLog('🎙️ คุณเริ่มพูด');
 
+          // Notify room immediately that we are speaking
+          gasPost({
+            action: 'speaking',
+            roomId: roomId,
+            clientId: clientId,
+            userName: userName,
+            speaking: true
+          }).catch(function () {});
+
           micSource = ctx.createMediaStreamSource(micStream);
-          micProcessor = ctx.createScriptProcessor(4096, 1, 1);
+          micProcessor = ctx.createScriptProcessor(2048, 1, 1);
           micSinkGain = ctx.createGain();
           micSinkGain.gain.value = 0;
 
           micProcessor.onaudioprocess = function (ev) {
             if (!isTalking) return;
             const input = ev.inputBuffer.getChannelData(0);
-            const copy = new Float32Array(input.length);
-            copy.set(input);
-            recordedSamples.push(copy);
+
+            // Only buffer for GAS relay if needed (loopback OR at least one peer not on P2P)
+            if (isLoopback || !allOtherPeersUseP2P()) {
+              const copy = new Float32Array(input.length);
+              copy.set(input);
+              recordedSamples.push(copy);
+            }
 
             let sum = 0;
             for (let i = 0; i < input.length; i += 8) {
@@ -933,6 +1243,9 @@
         isMicLocked = false;
         lockMicBtn.classList.remove('active-danger');
 
+        // Immediately mute WebRTC P2P track back to silent
+        updateAllPeerTracks();
+
         if (flushTimer) {
           clearInterval(flushTimer);
           flushTimer = null;
@@ -954,7 +1267,7 @@
           micSinkGain = null;
         }
 
-        playBeep(520, 0.08);
+        playBeep(520, 0.06);
         updateSpeakingUI();
         addLog('⏹️ คุณหยุดพูด');
 
@@ -988,6 +1301,12 @@
         }
         recordedSamples = [];
 
+        // Skip GAS relay upload if all peers are already connected via P2P (unless loopback)
+        if (!isLoopback && allOtherPeersUseP2P()) return;
+
+        // Avoid saturating GAS if 3+ uploads are already in flight
+        if (activeUploads >= 3 && !isFinal) return;
+
         const b64 = encodeSamplesToUlawBase64(merged, audioCtx.sampleRate);
         const payload = {
           action: 'push',
@@ -1001,11 +1320,14 @@
         };
 
         lastActivityAt = Date.now();
-        uploadQueue = uploadQueue.then(function () {
-          return gasPost(payload).catch(function (err) {
+        activeUploads++;
+        gasPost(payload)
+          .catch(function (err) {
             addLog('⚠️ ส่งเสียงไม่สำเร็จ: ' + (err && err.message ? err.message : err));
+          })
+          .finally(function () {
+            activeUploads = Math.max(0, activeUploads - 1);
           });
-        });
       }
 
       // ==================== Server Connection & Polling ====================
@@ -1028,7 +1350,8 @@
           const dot = document.createElement('span');
           dot.className = 'dot';
           const label = document.createElement('span');
-          label.textContent = u.name + (u.id === clientId ? ' (คุณ)' : '');
+          const p2pTag = (u.id !== clientId && peers[u.id] && peers[u.id].connected) ? ' ⚡' : '';
+          label.textContent = u.name + (u.id === clientId ? ' (คุณ)' : p2pTag);
           chip.appendChild(dot);
           chip.appendChild(label);
           userChips.appendChild(chip);
@@ -1040,6 +1363,7 @@
           clearTimeout(pollTimer);
           pollTimer = null;
         }
+        closeAllPeers();
         isPolling = false;
         roomId = sanitizeRoom(newRoom);
         roomInput.value = roomId;
@@ -1055,13 +1379,14 @@
           });
           if (!res || !res.ok) {
             setConnectionStatus('error', 'เชื่อมต่อไม่สำเร็จ');
-            scheduleNextPoll(2500);
+            scheduleNextPoll(2000);
             return;
           }
           isConnected = true;
           lastSeq = res.seq || 0;
           lastPresenceUpdate = Date.now();
           setConnectionStatus('online', 'ออนไลน์');
+          syncPeersWithUsers(res.users || []);
           renderUsers(res.users || []);
           addLog('✅ เข้าห้อง "' + roomId + '" แล้ว');
           scheduleNextPoll(POLL_FAST_MS);
@@ -1069,7 +1394,7 @@
           isConnected = false;
           setConnectionStatus('error', 'ขาดการเชื่อมต่อ');
           addLog('❌ เชื่อมต่อล้มเหลว: ' + (err && err.message ? err.message : err));
-          scheduleNextPoll(3000);
+          scheduleNextPoll(2500);
         }
       }
 
@@ -1092,7 +1417,7 @@
           isPolling = false;
 
           if (!res || !res.ok) {
-            scheduleNextPoll(2000);
+            scheduleNextPoll(1500);
             return;
           }
           if (!isConnected) {
@@ -1105,25 +1430,37 @@
             lastSeq = res.seq;
           }
 
+          if (Array.isArray(res.signals) && res.signals.length > 0) {
+            lastActivityAt = Date.now();
+            for (let i = 0; i < res.signals.length; i++) {
+              handleIncomingSignal(res.signals[i]);
+            }
+          }
+
           if (Array.isArray(res.chunks) && res.chunks.length > 0) {
             lastActivityAt = Date.now();
             res.chunks.forEach(playIncomingChunk);
           }
 
           if (Array.isArray(res.users)) {
+            syncPeersWithUsers(res.users);
             renderUsers(res.users);
+            updateSpeakingUI();
             if (res.users.some(function (u) { return u.speaking; })) {
               lastActivityAt = Date.now();
             }
           }
 
-          const isActive = isTalking || (Date.now() - lastActivityAt < 8000);
+          const hasPendingP2P = latestUsers.some(function (u) {
+            return u.id !== clientId && (!peers[u.id] || !peers[u.id].connected);
+          });
+          const isActive = isTalking || hasPendingP2P || (Date.now() - lastActivityAt < 7000);
           scheduleNextPoll(isActive ? POLL_FAST_MS : POLL_IDLE_MS);
         } catch (err) {
           isPolling = false;
           isConnected = false;
           setConnectionStatus('error', 'กำลังเชื่อมต่อใหม่...');
-          scheduleNextPoll(2500);
+          scheduleNextPoll(2000);
         }
       }
 
@@ -1135,7 +1472,7 @@
       // ==================== Events ====================
       unlockBanner.addEventListener('click', function () {
         ensureAudioContext();
-        playBeep(660, 0.07);
+        playBeep(660, 0.06);
       });
 
       document.addEventListener('pointerdown', function () {
@@ -1213,6 +1550,11 @@
         if (masterGain) {
           masterGain.gain.value = isSpeakerMuted ? 0 : (Number(volumeSlider.value) / 100);
         }
+        Object.keys(peers).forEach(function (pid) {
+          if (peers[pid] && peers[pid].audioEl) {
+            peers[pid].audioEl.muted = isSpeakerMuted;
+          }
+        });
         muteBtn.classList.toggle('muted', isSpeakerMuted);
         muteBtn.textContent = isSpeakerMuted ? '🔇 ลำโพง: ปิด' : '🔊 ลำโพง: เปิด';
       });
@@ -1236,9 +1578,15 @@
         if (masterGain && !isSpeakerMuted) {
           masterGain.gain.value = val / 100;
         }
+        Object.keys(peers).forEach(function (pid) {
+          if (peers[pid] && peers[pid].audioEl) {
+            peers[pid].audioEl.volume = Math.min(1, val / 100);
+          }
+        });
       });
 
       window.addEventListener('beforeunload', function () {
+        closeAllPeers();
         try {
           navigator.sendBeacon(
             GAS_API_URL,
