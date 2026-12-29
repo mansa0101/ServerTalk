@@ -1,0 +1,10 @@
+{
+  "name": "servtalk-gas",
+  "version": "1.0.0",
+  "description": "Live Voice Push-to-Talk Web App on Google Apps Script",
+  "private": true,
+  "scripts": {
+    "deploy": "node deploy.js",
+    "pull": "node pull.js"
+  }
+}

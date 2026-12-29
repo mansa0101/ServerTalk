@@ -1,0 +1,10 @@
+{
+  "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A": {
+    "scriptId": "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A",
+    "deploymentId": "AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g",
+    "versionNumber": 3,
+    "webAppUrl": "https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec",
+    "description": "Add CORS-free JSON API and iframe mic fallback",
+    "updatedAt": "2026-12-28T03:47:04.145Z"
+  }
+}
