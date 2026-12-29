@@ -430,60 +430,66 @@
     .ptt-btn {
       position: relative;
       z-index: 2;
-      width: 126px;
-      height: 126px;
-      border-radius: 50%;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: radial-gradient(circle at 32% 28%, rgba(30, 58, 138, 0.65), rgba(15, 23, 42, 0.96) 68%);
-      backdrop-filter: blur(12px);
-      box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.6),
-        inset 0 1px 6px rgba(125, 211, 252, 0.35),
-        0 0 28px rgba(14, 165, 233, 0.25);
-      color: var(--text);
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      color: #e0f2fe;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 7px;
+      gap: 10px;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
       touch-action: none;
-      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-    }
-
-    .ptt-btn:active,
-    .ptt-wrap.talking .ptt-btn {
-      transform: scale(0.96);
-      border-color: rgba(251, 113, 133, 0.85);
-      background: radial-gradient(circle at 32% 28%, #f43f5e, #9f1239 72%);
-      box-shadow:
-        0 10px 34px rgba(244, 63, 94, 0.55),
-        inset 0 2px 8px rgba(255, 255, 255, 0.35),
-        0 0 40px rgba(244, 63, 94, 0.4);
-    }
-
-    .ptt-wrap.receiving .ptt-btn {
-      border-color: rgba(52, 211, 153, 0.8);
-      background: radial-gradient(circle at 32% 28%, rgba(16, 185, 129, 0.45), rgba(15, 23, 42, 0.95) 72%);
-      box-shadow:
-        0 10px 32px rgba(16, 185, 129, 0.4),
-        inset 0 2px 6px rgba(110, 231, 183, 0.35),
-        0 0 34px rgba(34, 211, 238, 0.3);
+      outline: none;
     }
 
     .ptt-btn svg {
-      width: 42px;
-      height: 42px;
-      fill: currentColor;
-      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+      width: 58px;
+      height: 58px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.75)) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.85));
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, filter 0.2s ease;
+    }
+
+    .ptt-btn:active svg,
+    .ptt-wrap.talking .ptt-btn svg {
+      transform: scale(1.14);
+      color: #ffffff;
+      filter:
+        drop-shadow(0 0 10px rgba(34, 211, 238, 0.95))
+        drop-shadow(0 0 26px rgba(232, 121, 249, 0.95))
+        drop-shadow(0 0 42px rgba(56, 189, 248, 0.65));
+    }
+
+    .ptt-wrap.receiving .ptt-btn svg {
+      color: #6ee7b7;
+      filter:
+        drop-shadow(0 0 12px rgba(52, 211, 153, 0.9))
+        drop-shadow(0 0 26px rgba(34, 211, 238, 0.7));
     }
 
     .ptt-label {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.4px;
+      color: rgba(241, 245, 249, 0.92);
+      text-shadow: 0 2px 10px rgba(2, 6, 23, 0.95), 0 0 14px rgba(56, 189, 248, 0.5);
+      transition: color 0.2s ease, text-shadow 0.2s ease;
+    }
+
+    .ptt-wrap.talking .ptt-label {
+      color: #ffffff;
+      text-shadow: 0 2px 10px rgba(2, 6, 23, 0.95), 0 0 16px rgba(232, 121, 249, 0.9);
     }
 
     .ptt-hint {
@@ -1202,7 +1208,10 @@
           <canvas id="waveCanvas" class="wave-canvas"></canvas>
           <button id="pttBtn" type="button" class="ptt-btn" aria-label="กดค้างเพื่อพูด">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H9a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-2v-3.1A5 5 0 0 0 17 11z"/>
+              <rect x="9" y="2.5" width="6" height="11" rx="3" />
+              <path d="M5 10.5a7 7 0 0 0 14 0" />
+              <line x1="12" y1="17.5" x2="12" y2="21.5" />
+              <line x1="8.5" y1="21.5" x2="15.5" y2="21.5" />
             </svg>
             <span id="pttLabel" class="ptt-label">กดค้างเพื่อพูด</span>
           </button>
