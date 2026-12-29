@@ -2,9 +2,9 @@
   "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A": {
     "scriptId": "1KRg_gKgT8CmSOEtJFWq_B7CZlHFtIvfwxlD6ayQDlkp8Rwqx_Gp2Bq9A",
     "deploymentId": "AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g",
-    "versionNumber": 9,
+    "versionNumber": 10,
     "webAppUrl": "https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec",
-    "description": "Add host approval waiting room security",
-    "updatedAt": "2026-12-29T04:14:35.532Z"
+    "description": "Remove Main room and enforce mandatory host approval",
+    "updatedAt": "2026-12-29T05:08:57.311Z"
   }
 }

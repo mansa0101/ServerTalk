@@ -776,10 +776,9 @@
               </div>
             </div>
 
-            <label class="checkbox-row">
-              <input id="requireApprovalCheckbox" type="checkbox" checked />
-              <span>🛡️ ต้องให้ผู้สร้างห้องอนุมัติก่อนสมาชิกเข้าห้อง (แนะนำ)</span>
-            </label>
+            <div class="checkbox-row" style="cursor:default;">
+              <span>🛡️ สมาชิกทุกคนต้องได้รับอนุมัติจากผู้สร้างห้องก่อนจึงจะเข้าห้องได้</span>
+            </div>
 
             <button id="createSubmitBtn" type="button" class="btn-primary">✅ สร้างห้องและเข้าใช้งานทันที</button>
             <button id="backToJoinBtn" type="button" class="btn-secondary">← กลับไปหน้าเลือกห้อง</button>
@@ -1143,14 +1142,13 @@
           roomSelect.innerHTML = '';
 
           if (availableRooms.length === 0) {
-            roomSelect.innerHTML = '<option value="">ยังไม่มีห้อง — กดสร้างห้องใหม่</option>';
+            roomSelect.innerHTML = '<option value="">ยังไม่มีห้องในระบบ — กด "➕ สร้างห้องใหม่" ด้านล่าง</option>';
           } else {
             availableRooms.forEach(function (r) {
               const opt = document.createElement('option');
               opt.value = r.id;
-              const lockIcon = r.hasPassword ? '🔒 ' : (r.requireApproval ? '🛡️ ' : '🌐 ');
-              const tag = r.requireApproval ? ' [ต้องอนุมัติ]' : '';
-              opt.textContent = lockIcon + r.name + tag + ' (' + (r.onlineCount || 0) + ' คน)';
+              const lockIcon = r.hasPassword ? '🔒 ' : '🛡️ ';
+              opt.textContent = lockIcon + r.name + ' [ต้องอนุมัติ] (' + (r.onlineCount || 0) + ' คน)';
               roomSelect.appendChild(opt);
             });
             if (prevVal && availableRooms.some(function (r) { return r.id === prevVal; })) {
@@ -1250,7 +1248,7 @@
             clientId: clientId,
             roomName: newName,
             password: newPass,
-            requireApproval: requireApprovalCheckbox ? requireApprovalCheckbox.checked : true,
+            requireApproval: true,
             userName: userName
           });
           if (!created || !created.ok || !created.room) {

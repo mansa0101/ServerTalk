@@ -146,7 +146,7 @@ function createRoom(payload) {
   const password = payload && payload.password !== undefined ? String(payload.password).trim() : '';
   const createdBy = sanitizeName_(payload && payload.userName ? payload.userName : 'User');
   const hostId = sanitizeId_(payload && payload.clientId ? payload.clientId : 'host');
-  const requireApproval = payload && payload.requireApproval === false ? false : true;
+  const requireApproval = true; // Always require creator approval for all rooms
 
   const cleanName = rawName.replace(/[<>]/g, '').slice(0, 40);
   if (!cleanName) {
@@ -238,8 +238,8 @@ function joinRoom(roomId, clientId, userName, password) {
   const now = Date.now();
   const isHost = Boolean(roomObj.hostId && roomObj.hostId === cid);
 
-  // If room requires creator approval and requester is not host nor already approved
-  if (roomObj.requireApproval && !isHost && !isMemberApproved_(cache, room, cid)) {
+  // Enforce creator approval on all rooms for non-host members
+  if (!isHost && !isMemberApproved_(cache, room, cid)) {
     upsertPendingRequest_(cache, room, cid, name, 'pending', now);
     return {
       ok: true,
@@ -651,7 +651,6 @@ function verifyRoomToken_(roomId, token) {
   const roomsMap = getRoomsMap_();
   const roomObj = roomsMap[roomId];
   if (!roomObj) return false;
-  if (!roomObj.hasPassword && !roomObj.requireApproval) return true;
   if (!token) return false;
   return String(token) === makeRoomToken_(roomId, roomObj.passHash || '');
 }
@@ -664,16 +663,11 @@ function getRoomsMap_() {
     try { map = JSON.parse(raw); } catch (e) { map = null; }
   }
   if (!map || typeof map !== 'object') {
-    map = {
-      main: {
-        id: 'main',
-        name: 'ห้องหลัก (Main)',
-        hasPassword: false,
-        passHash: '',
-        createdBy: 'System',
-        createdAt: Date.now()
-      }
-    };
+    map = {};
+  }
+  // Remove legacy default 'main' room if present
+  if (Object.prototype.hasOwnProperty.call(map, 'main')) {
+    delete map.main;
     props.setProperty(PROP_ROOMS_KEY, JSON.stringify(map));
   }
   return map;
