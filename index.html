@@ -744,8 +744,12 @@
         <div class="controls-grid">
           <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
           <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
-          <button id="loopbackBtn" type="button" class="toggle-btn">🔁 ทดสอบเสียงตัวเอง</button>
+          <button id="antiEchoBtn" type="button" class="toggle-btn active">🛡️ กัน Echo: เปิด</button>
           <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
+        </div>
+
+        <div style="width:100%; display:flex; justify-content:center;">
+          <button id="loopbackBtn" type="button" class="btn-ghost" style="width:100%; padding:8px;">🔁 โหมดทดสอบเสียงตัวเอง (ปิดอยู่)</button>
         </div>
 
         <div class="vol-row">
@@ -789,17 +793,22 @@
         'https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec';
 
       const TARGET_SAMPLE_RATE = 8000;
-      const CHUNK_DURATION_MS = 450;
-      const MIN_CHUNK_SAMPLES = 400;
-      const POLL_FAST_MS = 350;
-      const POLL_IDLE_MS = 950;
+      const CHUNK_DURATION_MS = 300;      // Faster 300ms chunks for low-latency relay
+      const MIN_CHUNK_SAMPLES = 300;
+      const POLL_FAST_MS = 200;           // Rapid 200ms poll while active
+      const POLL_IDLE_MS = 800;
       const PRESENCE_INTERVAL_MS = 4000;
+      const NOISE_GATE_RMS = 0.011;       // Suppress faint room echo & background noise
 
       const RTC_CONFIG = {
+        bundlePolicy: 'max-bundle',
+        rtcpMuxPolicy: 'require',
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' }
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun3.l.google.com:19302' },
+          { urls: 'stun:stun4.l.google.com:19302' }
         ]
       };
 
@@ -844,6 +853,9 @@
       let masterGain = null;
       let isAudioUnlocked = false;
       let isSpeakerMuted = false;
+      let isAntiEchoEnabled = true;       // Half-duplex auto-mute speaker while talking
+      let isDuckingForTalk = false;
+      let unmuteAfterTalkTimer = null;
       let isLoopback = false;
       let isBeepEnabled = true;
 
@@ -851,9 +863,14 @@
       let isMicLocked = false;
       let micStream = null;
       let micSource = null;
+      let micHighPass = null;
+      let micLowPass = null;
+      let micCompressor = null;
       let micProcessor = null;
       let micSinkGain = null;
       let recordedSamples = [];
+      let chunkHasVoice = false;
+      let isFirstChunkOfTurn = true;
       let flushTimer = null;
       let activeUploads = 0;
 
@@ -895,6 +912,7 @@
       const pttLabel = document.getElementById('pttLabel');
       const lockMicBtn = document.getElementById('lockMicBtn');
       const muteBtn = document.getElementById('muteBtn');
+      const antiEchoBtn = document.getElementById('antiEchoBtn');
       const loopbackBtn = document.getElementById('loopbackBtn');
       const beepBtn = document.getElementById('beepBtn');
       const volumeSlider = document.getElementById('volumeSlider');
@@ -1207,6 +1225,20 @@
         }
       }
 
+      function applySpeakerOutputState() {
+        const effectivelyMuted = isSpeakerMuted || (isAntiEchoEnabled && isDuckingForTalk && !isLoopback);
+        const vol = Number(volumeSlider.value) / 100;
+        if (masterGain && audioCtx) {
+          masterGain.gain.setTargetAtTime(effectivelyMuted ? 0 : vol, audioCtx.currentTime, 0.015);
+        }
+        Object.keys(peers).forEach(function (pid) {
+          if (peers[pid] && peers[pid].audioEl) {
+            peers[pid].audioEl.muted = effectivelyMuted;
+            peers[pid].audioEl.volume = Math.min(1, vol);
+          }
+        });
+      }
+
       function markAudioUnlocked() {
         if (!isAudioUnlocked && audioCtx && audioCtx.state === 'running') {
           isAudioUnlocked = true;
@@ -1297,6 +1329,29 @@
         });
       }
 
+      // Wait briefly for ICE gathering so all candidates travel inside 1 single SDP signal
+      function waitForIceGathering(pc, maxWaitMs) {
+        return new Promise(function (resolve) {
+          if (pc.iceGatheringState === 'complete') {
+            resolve();
+            return;
+          }
+          let done = false;
+          const finish = function () {
+            if (done) return;
+            done = true;
+            pc.removeEventListener('icegatheringstatechange', onState);
+            clearTimeout(timer);
+            resolve();
+          };
+          const onState = function () {
+            if (pc.iceGatheringState === 'complete') finish();
+          };
+          pc.addEventListener('icegatheringstatechange', onState);
+          const timer = setTimeout(finish, maxWaitMs || 900);
+        });
+      }
+
       function createPeerConnection(peerId) {
         if (peers[peerId]) return peers[peerId];
         if (typeof RTCPeerConnection === 'undefined') return null;
@@ -1305,7 +1360,7 @@
         const audioEl = document.createElement('audio');
         audioEl.autoplay = true;
         audioEl.playsInline = true;
-        audioEl.muted = isSpeakerMuted;
+        audioEl.muted = isSpeakerMuted || (isAntiEchoEnabled && isDuckingForTalk && !isLoopback);
         audioEl.volume = Math.min(1, Number(volumeSlider.value) / 100);
         remoteAudioContainer.appendChild(audioEl);
 
@@ -1314,6 +1369,7 @@
           sender: null,
           audioEl: audioEl,
           connected: false,
+          createdAt: Date.now(),
           pendingIce: [],
           remoteDescSet: false
         };
@@ -1326,8 +1382,9 @@
           pc.addTransceiver('audio', { direction: 'sendrecv' });
         }
 
+        // Only trickle late candidates after localDescription was already sent
         pc.onicecandidate = function (ev) {
-          if (ev.candidate) {
+          if (ev.candidate && peerObj.sdpSent) {
             sendSignalToPeer(peerId, 'ice', ev.candidate.toJSON());
           }
         };
@@ -1335,8 +1392,7 @@
         pc.ontrack = function (ev) {
           const stream = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
           audioEl.srcObject = stream;
-          audioEl.muted = isSpeakerMuted;
-          audioEl.volume = Math.min(1, Number(volumeSlider.value) / 100);
+          applySpeakerOutputState();
           audioEl.play().catch(function () {
             unlockBanner.classList.remove('hidden');
           });
@@ -1389,8 +1445,10 @@
         const p = createPeerConnection(peerId);
         if (!p) return;
         try {
-          const offer = await p.pc.createOffer();
+          const offer = await p.pc.createOffer({ offerToReceiveAudio: true });
           await p.pc.setLocalDescription(offer);
+          await waitForIceGathering(p.pc, 900);
+          p.sdpSent = true;
           sendSignalToPeer(peerId, 'offer', p.pc.localDescription.toJSON());
         } catch (err) {}
       }
@@ -1413,6 +1471,8 @@
             p.pendingIce = [];
             const answer = await p.pc.createAnswer();
             await p.pc.setLocalDescription(answer);
+            await waitForIceGathering(p.pc, 900);
+            p.sdpSent = true;
             sendSignalToPeer(fromId, 'answer', p.pc.localDescription.toJSON());
           } catch (err) {}
         } else if (sig.type === 'answer') {
@@ -1546,8 +1606,8 @@
 
         const now = ctx.currentTime;
         let prevEnd = senderPlayHead[chunk.senderId] || 0;
-        if (prevEnd - now > 1.2) prevEnd = now + 0.015;
-        const startAt = Math.max(now + 0.015, prevEnd);
+        if (prevEnd - now > 0.55) prevEnd = now + 0.01;
+        const startAt = Math.max(now + 0.01, prevEnd);
         source.start(startAt);
 
         const endAt = startAt + buffer.duration;
@@ -1616,23 +1676,36 @@
           if (!micStream) {
             micStream = await navigator.mediaDevices.getUserMedia({
               audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-                channelCount: 1
+                echoCancellation: { ideal: true },
+                noiseSuppression: { ideal: true },
+                autoGainControl: { ideal: true },
+                channelCount: 1,
+                latency: 0.01
               }
             });
+          } else {
+            micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
           }
 
           const ctx = ensureAudioContext();
           if (ctx.state === 'suspended') await ctx.resume();
           markAudioUnlocked();
 
+          // Layer 1 Anti-Echo: Mute local speaker while holding mic (Half-Duplex PTT)
+          if (unmuteAfterTalkTimer) {
+            clearTimeout(unmuteAfterTalkTimer);
+            unmuteAfterTalkTimer = null;
+          }
+          isDuckingForTalk = true;
+          applySpeakerOutputState();
+
           isTalking = true;
           recordedSamples = [];
+          chunkHasVoice = false;
+          isFirstChunkOfTurn = true;
           updateAllPeerTracks();
 
-          playBeep(880, 0.06);
+          playBeep(880, 0.05);
           updateSpeakingUI();
           addLog('🎙️ คุณเริ่มพูด');
 
@@ -1645,7 +1718,23 @@
             speaking: true
           }).catch(function () {});
 
+          // Voice Bandpass Filter (120Hz - 3600Hz) + Compressor to kill echo/rumble/feedback
           micSource = ctx.createMediaStreamSource(micStream);
+          micHighPass = ctx.createBiquadFilter();
+          micHighPass.type = 'highpass';
+          micHighPass.frequency.value = 120;
+
+          micLowPass = ctx.createBiquadFilter();
+          micLowPass.type = 'lowpass';
+          micLowPass.frequency.value = 3600;
+
+          micCompressor = ctx.createDynamicsCompressor();
+          micCompressor.threshold.value = -24;
+          micCompressor.knee.value = 18;
+          micCompressor.ratio.value = 4;
+          micCompressor.attack.value = 0.003;
+          micCompressor.release.value = 0.15;
+
           micProcessor = ctx.createScriptProcessor(2048, 1, 1);
           micSinkGain = ctx.createGain();
           micSinkGain.gain.value = 0;
@@ -1654,22 +1743,29 @@
             if (!isTalking) return;
             const input = ev.inputBuffer.getChannelData(0);
 
-            if (isLoopback || !allOtherPeersUseP2P()) {
-              const copy = new Float32Array(input.length);
-              copy.set(input);
-              recordedSamples.push(copy);
-            }
-
             let sum = 0;
-            for (let i = 0; i < input.length; i += 8) {
+            for (let i = 0; i < input.length; i += 4) {
               sum += input[i] * input[i];
             }
-            const rms = Math.sqrt(sum / (input.length / 8));
+            const rms = Math.sqrt(sum / (input.length / 4));
             const scale = 1 + Math.min(0.24, rms * 1.4);
             pttRing.style.transform = 'scale(' + scale.toFixed(3) + ')';
+
+            if (isLoopback || !allOtherPeersUseP2P()) {
+              const copy = new Float32Array(input.length);
+              // Smart Noise Gate: zero out faint room echo / silence
+              if (rms >= NOISE_GATE_RMS || !isAntiEchoEnabled) {
+                copy.set(input);
+                chunkHasVoice = true;
+              }
+              recordedSamples.push(copy);
+            }
           };
 
-          micSource.connect(micProcessor);
+          micSource.connect(micHighPass);
+          micHighPass.connect(micLowPass);
+          micLowPass.connect(micCompressor);
+          micCompressor.connect(micProcessor);
           micProcessor.connect(micSinkGain);
           micSinkGain.connect(ctx.destination);
 
@@ -1694,6 +1790,9 @@
         lockMicBtn.classList.remove('active-danger');
 
         updateAllPeerTracks();
+        if (micStream) {
+          micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+        }
 
         if (flushTimer) {
           clearInterval(flushTimer);
@@ -1702,19 +1801,22 @@
 
         flushAudioBuffer(true);
 
-        if (micProcessor) {
-          try { micProcessor.disconnect(); } catch (e) {}
-          micProcessor.onaudioprocess = null;
-          micProcessor = null;
-        }
-        if (micSource) {
-          try { micSource.disconnect(); } catch (e) {}
-          micSource = null;
-        }
-        if (micSinkGain) {
-          try { micSinkGain.disconnect(); } catch (e) {}
-          micSinkGain = null;
-        }
+        [micProcessor, micCompressor, micLowPass, micHighPass, micSource, micSinkGain].forEach(function (node) {
+          if (node) { try { node.disconnect(); } catch (e) {} }
+        });
+        if (micProcessor) micProcessor.onaudioprocess = null;
+        micProcessor = null;
+        micCompressor = null;
+        micLowPass = null;
+        micHighPass = null;
+        micSource = null;
+        micSinkGain = null;
+
+        // Restore speaker output cleanly 180ms after mic release (prevents tail echo)
+        unmuteAfterTalkTimer = setTimeout(function () {
+          isDuckingForTalk = false;
+          applySpeakerOutputState();
+        }, 180);
 
         playBeep(520, 0.06);
         updateSpeakingUI();
@@ -1754,6 +1856,9 @@
         recordedSamples = [];
 
         if (!isLoopback && allOtherPeersUseP2P()) return;
+        // Skip uploading silent chunks when anti-echo noise gate is active
+        if (isAntiEchoEnabled && !chunkHasVoice && !isFinal) return;
+        chunkHasVoice = false;
         if (activeUploads >= 3 && !isFinal) return;
 
         const b64 = encodeSamplesToUlawBase64(merged, audioCtx.sampleRate);
@@ -1766,8 +1871,10 @@
           sampleRate: TARGET_SAMPLE_RATE,
           ulawBase64: b64,
           speaking: !isFinal,
-          isFinal: isFinal
+          isFinal: isFinal,
+          firstChunk: isFirstChunkOfTurn
         };
+        isFirstChunkOfTurn = false;
 
         lastActivityAt = Date.now();
         activeUploads++;
@@ -1968,22 +2075,26 @@
       muteBtn.addEventListener('click', function () {
         ensureAudioContext();
         isSpeakerMuted = !isSpeakerMuted;
-        if (masterGain) {
-          masterGain.gain.value = isSpeakerMuted ? 0 : (Number(volumeSlider.value) / 100);
-        }
-        Object.keys(peers).forEach(function (pid) {
-          if (peers[pid] && peers[pid].audioEl) {
-            peers[pid].audioEl.muted = isSpeakerMuted;
-          }
-        });
+        applySpeakerOutputState();
         muteBtn.classList.toggle('muted', isSpeakerMuted);
         muteBtn.textContent = isSpeakerMuted ? '🔇 ลำโพง: ปิด' : '🔊 ลำโพง: เปิด';
+      });
+
+      antiEchoBtn.addEventListener('click', function () {
+        isAntiEchoEnabled = !isAntiEchoEnabled;
+        applySpeakerOutputState();
+        antiEchoBtn.classList.toggle('active', isAntiEchoEnabled);
+        antiEchoBtn.textContent = isAntiEchoEnabled ? '🛡️ กัน Echo: เปิด' : '🛡️ กัน Echo: ปิด';
+        addLog(isAntiEchoEnabled ? '🛡️ เปิดระบบตัดเสียง Echo + Noise Gate' : '🛡️ ปิดระบบตัดเสียง Echo');
       });
 
       loopbackBtn.addEventListener('click', function () {
         ensureAudioContext();
         isLoopback = !isLoopback;
-        loopbackBtn.classList.toggle('active', isLoopback);
+        applySpeakerOutputState();
+        loopbackBtn.textContent = isLoopback
+          ? '🔁 โหมดทดสอบเสียงตัวเอง (เปิดอยู่ — อาจได้ยินเสียงสะท้อน)'
+          : '🔁 โหมดทดสอบเสียงตัวเอง (ปิดอยู่)';
         addLog(isLoopback ? '🔁 เปิดโหมดทดสอบเสียงตัวเอง' : '🔁 ปิดโหมดทดสอบเสียงตัวเอง');
       });
 
@@ -1996,14 +2107,7 @@
       volumeSlider.addEventListener('input', function () {
         const val = Number(volumeSlider.value);
         volumeVal.textContent = val + '%';
-        if (masterGain && !isSpeakerMuted) {
-          masterGain.gain.value = val / 100;
-        }
-        Object.keys(peers).forEach(function (pid) {
-          if (peers[pid] && peers[pid].audioEl) {
-            peers[pid].audioEl.volume = Math.min(1, val / 100);
-          }
-        });
+        applySpeakerOutputState();
       });
 
       window.addEventListener('beforeunload', function () {

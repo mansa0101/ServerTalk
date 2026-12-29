@@ -292,7 +292,10 @@ function pushAudioChunk(payload) {
     lock.releaseLock();
   }
 
-  updateUserPresence_(cache, room, cid, name, speaking, now);
+  // Only update presence cache on final chunk or when speaking state changes (saves ~100ms per chunk)
+  if (isFinal || payload.firstChunk === true) {
+    updateUserPresence_(cache, room, cid, name, speaking, now);
+  }
 
   return {
     ok: true,
