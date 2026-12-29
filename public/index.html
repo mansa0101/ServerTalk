@@ -1226,7 +1226,10 @@
       }
 
       function applySpeakerOutputState() {
-        const effectivelyMuted = isSpeakerMuted || (isAntiEchoEnabled && isDuckingForTalk && !isLoopback);
+        // Half-duplex speaker mute ONLY during Hold-to-Talk (PTT).
+        // When Mic is Locked (Hands-Free), keep speaker ON for true 2-way Full-Duplex communication!
+        const shouldHalfDuplexMute = isAntiEchoEnabled && isDuckingForTalk && !isMicLocked && !isLoopback;
+        const effectivelyMuted = isSpeakerMuted || shouldHalfDuplexMute;
         const vol = Number(volumeSlider.value) / 100;
         if (masterGain && audioCtx) {
           masterGain.gain.setTargetAtTime(effectivelyMuted ? 0 : vol, audioCtx.currentTime, 0.015);
@@ -1643,10 +1646,16 @@
           pttWrap.classList.add('talking');
           pttWrap.classList.remove('receiving');
           speakingStatus.className = 'speaking-status transmitting';
-          speakingStatus.textContent = allOtherPeersUseP2P()
-            ? '🔴 กำลังพูดสด (P2P ~0.1s)...'
-            : '🔴 กำลังออกอากาศเสียงของคุณ...';
-          pttLabel.textContent = isMicLocked ? 'แตะเพื่อหยุดพูด' : 'กำลังพูด...';
+          if (isMicLocked) {
+            speakingStatus.textContent = allSpeakerNames.length > 0
+              ? '🎙️ คุย 2 ทาง (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
+              : (allOtherPeersUseP2P() ? '🎙️ เปิดไมค์ 2 ทาง (P2P สด — พูด/ฟังพร้อมกันได้)' : '🎙️ เปิดไมค์ 2 ทาง (พูด/ฟังพร้อมกันได้)');
+          } else {
+            speakingStatus.textContent = allOtherPeersUseP2P()
+              ? '🔴 กำลังพูดสด (P2P ~0.1s)...'
+              : '🔴 กำลังออกอากาศเสียงของคุณ...';
+          }
+          pttLabel.textContent = isMicLocked ? 'แตะเพื่อปิดไมค์' : 'กำลังพูด...';
         } else if (allSpeakerNames.length > 0) {
           pttWrap.classList.remove('talking');
           pttWrap.classList.add('receiving');
@@ -1788,6 +1797,7 @@
         isTalking = false;
         isMicLocked = false;
         lockMicBtn.classList.remove('active-danger');
+        lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
 
         updateAllPeerTracks();
         if (micStream) {
@@ -2065,9 +2075,11 @@
       lockMicBtn.addEventListener('click', function () {
         if (isTalking && isMicLocked) {
           stopTalking();
+          lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
         } else {
           isMicLocked = true;
           lockMicBtn.classList.add('active-danger');
+          lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
           startTalking();
         }
       });
