@@ -1507,7 +1507,7 @@
             resolve();
           };
           // Safety fallback timeout so mic always opens even if browser TTS doesn't fire onend
-          const fallbackTimer = setTimeout(done, 2600);
+          const fallbackTimer = setTimeout(done, 2000);
           try {
             window.speechSynthesis.cancel();
             const utter = new SpeechSynthesisUtterance(text);
@@ -1601,11 +1601,11 @@
         stopWakeWordListener();
         ensureAudioContext();
 
-        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → เปิดไมค์แล้วพูดได้เลยครับ');
+        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → ระบบเปิดไมค์แล้ว');
         speakingStatus.className = 'speaking-status active';
-        speakingStatus.textContent = '🔊 "เปิดไมค์แล้วพูดได้เลยครับ"...';
+        speakingStatus.textContent = '🔊 "ระบบเปิดไมค์แล้ว"...';
 
-        await speakThaiResponse('เปิดไมค์แล้วพูดได้เลยครับ');
+        await speakThaiResponse('ระบบเปิดไมค์แล้ว');
         isSpeakingPrompt = false;
         if (!inRoom) return;
 
@@ -2110,7 +2110,7 @@
           if (isVoiceActivated) {
             speakingStatus.textContent = allSpeakerNames.length > 0
               ? '🎙️ คุย 2 ทางอัตโนมัติ (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
-              : '🎙️ เปิดไมค์แล้วพูดได้เลยครับ (ปิดอัตโนมัติเมื่อเงียบ 10 วิ)';
+              : '🎙️ ระบบเปิดไมค์แล้ว (ปิดอัตโนมัติเมื่อเงียบ 10 วิ)';
           } else if (isMicLocked) {
             speakingStatus.textContent = allSpeakerNames.length > 0
               ? '🎙️ คุย 2 ทาง (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
