@@ -408,26 +408,30 @@
 
     .ptt-wrap {
       position: relative;
-      width: 264px;
-      height: 264px;
+      width: 100%;
+      height: 236px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 20%, #0d1642 0%, #05081a 70%, #020410 100%);
+      border: 1px solid rgba(99, 102, 241, 0.25);
       display: grid;
       place-items: center;
-      margin: 0;
+      margin: 2px 0;
     }
 
     .wave-canvas {
       position: absolute;
       inset: 0;
-      width: 264px;
-      height: 264px;
+      width: 100%;
+      height: 100%;
       pointer-events: none;
     }
 
     .ptt-btn {
       position: relative;
       z-index: 2;
-      width: 132px;
-      height: 132px;
+      width: 126px;
+      height: 126px;
       border-radius: 50%;
       border: 1px solid rgba(56, 189, 248, 0.45);
       background: radial-gradient(circle at 32% 28%, rgba(30, 58, 138, 0.65), rgba(15, 23, 42, 0.96) 68%);
@@ -2665,84 +2669,51 @@
         }
       }
 
-      // ==================== Futuristic Silk-Ribbon Circular Soundwave Visualizer ====================
+      // ==================== 3D Perspective Neon Particle Wave Ocean Visualizer ====================
       function startWaveVisualizer() {
         if (waveRafId || !waveCanvas) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const size = 264;
-        waveCanvas.width = size * dpr;
-        waveCanvas.height = size * dpr;
         const ctx = waveCanvas.getContext('2d');
-        ctx.scale(dpr, dpr);
+        let cw = 420;
+        let ch = 236;
 
-        const cx = size / 2;
-        const cy = size / 2;
-        const baseRadius = 86;
+        function resizeCanvas() {
+          const rect = waveCanvas.getBoundingClientRect();
+          cw = Math.max(280, Math.round(rect.width || 420));
+          ch = Math.max(200, Math.round(rect.height || 236));
+          waveCanvas.width = cw * dpr;
+          waveCanvas.height = ch * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const ROWS = 19;
+        const COLS = 34;
         let smoothLow = 0.08;
         let smoothMid = 0.08;
         let smoothHigh = 0.08;
-        let phaseTime = 0;
+        let phase = 0;
         let lastFrameMs = performance.now();
-
-        function drawSilkRibbon(opts) {
-          const steps = 110;
-          const lines = opts.lines;
-          const grad = ctx.createLinearGradient(
-            cx - baseRadius - 24, cy - baseRadius - 24,
-            cx + baseRadius + 24, cy + baseRadius + 24
-          );
-          grad.addColorStop(0, opts.colorA);
-          grad.addColorStop(0.5, opts.colorB);
-          grad.addColorStop(1, opts.colorC);
-
-          ctx.strokeStyle = grad;
-          ctx.lineWidth = opts.lineWidth;
-
-          for (let k = 0; k < lines; k++) {
-            const normK = (k / (lines - 1)) - 0.5; // -0.5 .. +0.5
-            const edgeFade = 1 - Math.abs(normK) * 1.45;
-            ctx.globalAlpha = Math.max(0.05, opts.alpha * edgeFade);
-
-            const phaseShift = normK * opts.twist;
-            const radialSpread = normK * opts.spread;
-
-            ctx.beginPath();
-            for (let i = 0; i <= steps; i++) {
-              const theta = (i / steps) * Math.PI * 2;
-              const w1 = Math.sin(theta * opts.f1 + phaseTime * opts.s1 + phaseShift) * opts.a1;
-              const w2 = Math.cos(theta * opts.f2 - phaseTime * opts.s2 + phaseShift * 1.4) * opts.a2;
-              const w3 = Math.sin(theta * opts.f3 + phaseTime * opts.s3 - phaseShift * 0.8) * opts.a3;
-              // Fan out the ribbon thickness dynamically where waves crest
-              const fan = (1 + 0.55 * Math.sin(theta * opts.f1 + phaseTime * opts.s1)) * radialSpread;
-              const r = baseRadius + opts.rOffset + w1 + w2 + w3 + fan;
-
-              const x = cx + Math.cos(theta) * r;
-              const y = cy + Math.sin(theta) * r;
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            }
-            ctx.closePath();
-            ctx.stroke();
-          }
-        }
 
         function drawFrame(nowMs) {
           if (!inRoom) {
             waveRafId = null;
+            window.removeEventListener('resize', resizeCanvas);
             return;
           }
           waveRafId = requestAnimationFrame(drawFrame);
           const dt = Math.min(0.05, (nowMs - lastFrameMs) * 0.001);
           lastFrameMs = nowMs;
 
-          ctx.clearRect(0, 0, size, size);
+          ctx.clearRect(0, 0, cw, ch);
 
           const isReceiving = !isTalking && pttWrap.classList.contains('receiving');
 
-          // Extract real-time vocal frequency bands (low / mid / high)
-          let targetLow = 0.07;
-          let targetMid = 0.06;
-          let targetHigh = 0.05;
+          // Real-time audio reactivity
+          let targetLow = 0.09;
+          let targetMid = 0.08;
+          let targetHigh = 0.06;
 
           if (isTalking) {
             if (micAnalyser && micFreqData) {
@@ -2751,18 +2722,18 @@
               for (let i = 1; i <= 6; i++) sL += micFreqData[i] || 0;
               for (let i = 7; i <= 18; i++) sM += micFreqData[i] || 0;
               for (let i = 19; i <= 34; i++) sH += micFreqData[i] || 0;
-              targetLow = Math.min(1, (sL / (6 * 255)) * 1.5 + currentMicRms * 2.5);
-              targetMid = Math.min(1, (sM / (12 * 255)) * 1.65 + currentMicRms * 2.2);
-              targetHigh = Math.min(1, (sH / (16 * 255)) * 1.8 + currentMicRms * 1.6);
+              targetLow = Math.min(1, (sL / (6 * 255)) * 1.6 + currentMicRms * 2.8);
+              targetMid = Math.min(1, (sM / (12 * 255)) * 1.7 + currentMicRms * 2.2);
+              targetHigh = Math.min(1, (sH / (16 * 255)) * 1.8 + currentMicRms * 1.8);
             } else {
-              const e = Math.min(1, 0.15 + currentMicRms * 5.0);
-              targetLow = e; targetMid = e * 0.85; targetHigh = e * 0.7;
+              const e = Math.min(1, 0.2 + currentMicRms * 5.0);
+              targetLow = e; targetMid = e * 0.9; targetHigh = e * 0.75;
             }
           } else if (isReceiving) {
             const t = nowMs * 0.001;
-            targetLow = 0.35 + 0.25 * Math.abs(Math.sin(t * 4.2));
-            targetMid = 0.32 + 0.28 * Math.abs(Math.cos(t * 5.7));
-            targetHigh = 0.25 + 0.22 * Math.abs(Math.sin(t * 7.3));
+            targetLow = 0.42 + 0.28 * Math.abs(Math.sin(t * 4.5));
+            targetMid = 0.38 + 0.26 * Math.abs(Math.cos(t * 6.0));
+            targetHigh = 0.30 + 0.22 * Math.abs(Math.sin(t * 7.8));
           }
 
           smoothLow += (targetLow - smoothLow) * 0.22;
@@ -2770,75 +2741,109 @@
           smoothHigh += (targetHigh - smoothHigh) * 0.22;
           waveEnergy = (smoothLow + smoothMid + smoothHigh) / 3;
 
-          // Speed up ribbon flow smoothly as voice gets louder
-          phaseTime += dt * (0.9 + waveEnergy * 2.6);
+          // Smooth rolling flow speed scales with voice energy
+          phase += dt * (1.1 + waveEnergy * 3.4);
 
-          // Ambient soft radial core glow
+          const ampBase = isTalking ? (18 + smoothLow * 42) : (isReceiving ? (15 + smoothLow * 30) : 14);
+          const ampMid = isTalking ? (10 + smoothMid * 28) : (isReceiving ? (9 + smoothMid * 20) : 8);
+          const ampRipple = isTalking ? (5 + smoothHigh * 14) : 4;
+
+          const fov = cw * 0.85;
+          const camY = 92;
+          const horizonY = ch * 0.44;
+          const spacingX = 24;
+          const spacingZ = 22;
+
           ctx.save();
-          const halo = ctx.createRadialGradient(cx, cy, baseRadius - 22, cx, cy, baseRadius + 42);
-          halo.addColorStop(0, 'rgba(30, 27, 75, 0.35)');
-          halo.addColorStop(0.6, isTalking ? 'rgba(139, 92, 246, 0.16)' : (isReceiving ? 'rgba(6, 182, 212, 0.18)' : 'rgba(37, 99, 235, 0.12)'));
-          halo.addColorStop(1, 'rgba(11, 17, 32, 0)');
-          ctx.fillStyle = halo;
-          ctx.beginPath();
-          ctx.arc(cx, cy, baseRadius + 42, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Additive blending creates the iridescent glowing silk intersections!
           ctx.globalCompositeOperation = 'lighter';
 
-          const activeBoost = isTalking ? 1.35 : (isReceiving ? 1.15 : 0.45);
-          const aLow = (5 + smoothLow * 18) * activeBoost;
-          const aMid = (4 + smoothMid * 15) * activeBoost;
-          const aHigh = (2.5 + smoothHigh * 11) * activeBoost;
+          // Draw back-to-front for authentic 3D depth-of-field
+          for (let r = ROWS - 1; r >= 0; r--) {
+            const depthNorm = 1 - (r / (ROWS - 1)); // 0 = far horizon, 1 = close foreground
+            const z = 85 + r * spacingZ;
+            const scale = fov / z;
+            const rowAlpha = Math.pow(depthNorm, 0.85) * (0.28 + waveEnergy * 0.55);
 
-          // Ribbon 1: Deep Purple -> Hot Magenta -> Violet (outer flowing mesh)
-          drawSilkRibbon({
-            lines: 14,
-            lineWidth: 0.85,
-            alpha: isTalking ? 0.55 : (isReceiving ? 0.48 : 0.34),
-            colorA: '#7c3aed',
-            colorB: '#db2777',
-            colorC: '#6366f1',
-            rOffset: 2,
-            f1: 3, s1: 1.35, a1: aLow,
-            f2: 5, s2: 1.05, a2: aMid * 0.85,
-            f3: 7, s3: 1.75, a3: aHigh * 0.55,
-            twist: 0.95 + smoothMid * 0.9,
-            spread: 11 + smoothLow * 14
-          });
+            const ptsX = new Float32Array(COLS);
+            const ptsY = new Float32Array(COLS);
+            const ptsH = new Float32Array(COLS);
 
-          // Ribbon 2: Electric Cyan -> Royal Blue -> Aqua (primary bright silk wave)
-          drawSilkRibbon({
-            lines: 16,
-            lineWidth: 0.9,
-            alpha: isTalking ? 0.68 : (isReceiving ? 0.62 : 0.42),
-            colorA: isReceiving ? '#34d399' : '#00f0ff',
-            colorB: '#2563eb',
-            colorC: '#22d3ee',
-            rOffset: 0,
-            f1: 4, s1: -1.55, a1: aMid * 1.05,
-            f2: 6, s2: 1.25, a2: aLow * 0.75,
-            f3: 2, s3: 0.9, a3: aHigh * 0.7,
-            twist: 1.15 + smoothHigh * 0.95,
-            spread: 12 + smoothMid * 15
-          });
+            for (let c = 0; c < COLS; c++) {
+              const gx = (c - (COLS - 1) / 2) * spacingX;
+              const wx = c * 0.34;
+              const wz = r * 0.42;
 
-          // Ribbon 3: Crisp luminous cyan-white edge shimmer when speaking/receiving
-          drawSilkRibbon({
-            lines: 6,
-            lineWidth: 1.05,
-            alpha: isTalking ? (0.45 + waveEnergy * 0.45) : (isReceiving ? 0.48 : 0.2),
-            colorA: '#67e8f9',
-            colorB: '#c084fc',
-            colorC: '#38bdf8',
-            rOffset: -2,
-            f1: 5, s1: 1.9, a1: aMid * 0.9,
-            f2: 3, s2: -1.4, a2: aLow * 0.65,
-            f3: 8, s3: 2.1, a3: aHigh * 0.6,
-            twist: 0.55 + smoothHigh * 0.6,
-            spread: 5 + waveEnergy * 8
-          });
+              // Layered rolling ocean hills
+              const h1 = Math.sin(wx + phase) * Math.cos(wz * 0.85 - phase * 0.55) * ampBase;
+              const h2 = Math.sin(wx * 1.7 - wz * 0.9 + phase * 1.35) * ampMid;
+              const h3 = Math.cos(wx * 2.4 + wz * 1.4 - phase * 1.8) * ampRipple;
+              const y3d = h1 + h2 + h3;
+
+              ptsX[c] = cw * 0.5 + gx * scale;
+              ptsY[c] = horizonY + (camY - y3d) * scale;
+              ptsH[c] = y3d;
+            }
+
+            // 1. Glowing wave contour line (magenta-purple-blue-cyan gradient)
+            const lineGrad = ctx.createLinearGradient(0, 0, cw, 0);
+            lineGrad.addColorStop(0, 'rgba(236, 72, 153, ' + (rowAlpha * 0.95).toFixed(3) + ')');
+            lineGrad.addColorStop(0.35, 'rgba(139, 92, 246, ' + (rowAlpha * 0.9).toFixed(3) + ')');
+            lineGrad.addColorStop(0.7, 'rgba(59, 130, 246, ' + (rowAlpha * 0.9).toFixed(3) + ')');
+            lineGrad.addColorStop(1, 'rgba(34, 211, 238, ' + (rowAlpha * 0.95).toFixed(3) + ')');
+
+            ctx.beginPath();
+            for (let c = 0; c < COLS; c++) {
+              if (c === 0) ctx.moveTo(ptsX[c], ptsY[c]);
+              else ctx.lineTo(ptsX[c], ptsY[c]);
+            }
+            ctx.strokeStyle = lineGrad;
+            ctx.lineWidth = 0.65 + depthNorm * 0.95;
+            ctx.stroke();
+
+            // 2. Luminous neon particles at each grid vertex
+            for (let c = 0; c < COLS; c++) {
+              const sx = ptsX[c];
+              const sy = ptsY[c];
+              if (sx < -10 || sx > cw + 10 || sy < -10 || sy > ch + 10) continue;
+
+              const colNorm = c / (COLS - 1);
+              const crestBoost = Math.max(0, Math.min(1, (ptsH[c] + 20) / 55));
+              const dotRadius = (0.9 + depthNorm * 1.85) * (0.85 + crestBoost * 0.45 + waveEnergy * 0.3);
+              const dotAlpha = Math.min(1, (0.25 + depthNorm * 0.75) * (0.65 + crestBoost * 0.55));
+
+              // Iridescent pink/magenta -> violet -> electric cyan color mapping
+              let dotColor;
+              if (isReceiving) {
+                dotColor = colNorm < 0.45
+                  ? 'rgba(52, 211, 153, ' + dotAlpha.toFixed(3) + ')'
+                  : (colNorm < 0.75
+                      ? 'rgba(34, 211, 238, ' + dotAlpha.toFixed(3) + ')'
+                      : 'rgba(167, 139, 250, ' + dotAlpha.toFixed(3) + ')');
+              } else {
+                const mix = colNorm + Math.sin(r * 0.4 + c * 0.25 + phase * 0.5) * 0.16;
+                if (mix < 0.38) {
+                  dotColor = 'rgba(244, 114, 182, ' + dotAlpha.toFixed(3) + ')'; // neon pink/magenta
+                } else if (mix < 0.64) {
+                  dotColor = 'rgba(168, 85, 247, ' + dotAlpha.toFixed(3) + ')';  // vibrant violet
+                } else {
+                  dotColor = 'rgba(34, 211, 238, ' + dotAlpha.toFixed(3) + ')';  // electric cyan
+                }
+              }
+
+              ctx.fillStyle = dotColor;
+              ctx.beginPath();
+              ctx.arc(sx, sy, dotRadius, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Bright white-cyan core highlight on foreground wave crests
+              if (depthNorm > 0.45 && crestBoost > 0.55) {
+                ctx.fillStyle = 'rgba(255, 255, 255, ' + (dotAlpha * 0.65).toFixed(3) + ')';
+                ctx.beginPath();
+                ctx.arc(sx, sy, dotRadius * 0.42, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
 
           ctx.restore();
         }
