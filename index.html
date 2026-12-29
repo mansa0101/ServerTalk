@@ -444,7 +444,7 @@
 
     .wave-canvas {
       width: 100%;
-      height: 96px;
+      height: 124px;
       display: block;
       pointer-events: none;
     }
@@ -2678,18 +2678,18 @@
         }
       }
 
-      // ==================== Horizontal Multi-Strand Silk Soundwave (Under Mic) ====================
+      // ==================== Complex Multi-Ribbon Holographic Soundwave (Under Mic) ====================
       function startWaveVisualizer() {
         if (waveRafId || !waveCanvas) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const ctx = waveCanvas.getContext('2d');
         let cw = 420;
-        let ch = 96;
+        let ch = 124;
 
         function resizeCanvas() {
           const rect = waveCanvas.getBoundingClientRect();
           cw = Math.max(260, Math.round(rect.width || 420));
-          ch = Math.max(80, Math.round(rect.height || 96));
+          ch = Math.max(100, Math.round(rect.height || 124));
           waveCanvas.width = cw * dpr;
           waveCanvas.height = ch * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2697,11 +2697,62 @@
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
 
-        let smoothLow = 0.05;
+        const FFT_BINS = 32;
+        const smoothSpectrum = new Float32Array(FFT_BINS);
+        let smoothLow = 0.06;
         let smoothMid = 0.05;
         let smoothHigh = 0.04;
         let phase = 0;
         let lastFrameMs = performance.now();
+
+        function drawRibbonFamily(cfg, steps, padX, drawW, midY, maxAmp, activeScale) {
+          const grad = ctx.createLinearGradient(padX, 0, cw - padX, 0);
+          grad.addColorStop(0, cfg.c0);
+          grad.addColorStop(0.32, cfg.c1);
+          grad.addColorStop(0.68, cfg.c2);
+          grad.addColorStop(1, cfg.c3);
+          ctx.strokeStyle = grad;
+
+          for (let k = 0; k < cfg.strands; k++) {
+            const normK = (k / Math.max(1, cfg.strands - 1)) - 0.5; // -0.5 .. +0.5
+            const centerW = 1 - Math.abs(normK) * 1.3;
+            const alpha = Math.max(0.05, cfg.alpha * centerW);
+            const pShift = normK * cfg.twist;
+            const ySpread = normK * cfg.spread;
+            const ampMod = (0.52 + (1 - Math.abs(normK)) * 0.65) * activeScale;
+
+            ctx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const nx = i / steps; // 0 .. 1
+              const x = padX + nx * drawW;
+
+              // Razor-sharp tapered envelope at both left & right edges
+              const env = Math.pow(Math.sin(nx * Math.PI), 1.55);
+
+              // Symmetrical local FFT bin lookup so each horizontal region dances to live voice frequencies
+              const sym = 1 - Math.abs(nx * 2 - 1); // 0 at edges, 1 at center
+              const binIdx = Math.min(FFT_BINS - 1, Math.floor((1 - sym) * (FFT_BINS - 1)));
+              const localSpec = smoothSpectrum[binIdx];
+
+              // Complex multi-harmonic interference wave
+              const w1 = Math.sin(nx * Math.PI * cfg.f1 + phase * cfg.s1 + pShift) * (0.48 + smoothLow * 0.65 + localSpec * 0.55);
+              const w2 = Math.cos(nx * Math.PI * cfg.f2 + phase * cfg.s2 - pShift * 1.45) * (0.34 + smoothMid * 0.55 + localSpec * 0.45);
+              const w3 = Math.sin(nx * Math.PI * cfg.f3 + phase * cfg.s3 + pShift * 0.85) * (0.20 + smoothHigh * 0.45 + localSpec * 0.3);
+              const w4 = Math.cos(nx * Math.PI * cfg.f4 - phase * cfg.s4 + pShift * 2.1) * (0.11 + smoothHigh * 0.35);
+
+              // Dynamic ribbon twist modulation (creates intricate 3D moire crossover loops)
+              const twistPinch = Math.sin(nx * Math.PI * cfg.pinchFreq + phase * cfg.pinchSpeed);
+              const y = midY + ((w1 + w2 + w3 + w4) * maxAmp * ampMod + ySpread * twistPinch * (0.6 + waveEnergy * 1.2)) * env;
+
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = cfg.lineWidth * (k === Math.floor(cfg.strands / 2) ? 1.45 : 1);
+            ctx.stroke();
+          }
+        }
 
         function drawFrame(nowMs) {
           if (!inRoom) {
@@ -2716,31 +2767,46 @@
           ctx.clearRect(0, 0, cw, ch);
 
           const isReceiving = !isTalking && pttWrap.classList.contains('receiving');
+          const t = nowMs * 0.001;
 
-          // Real-time vocal band levels
-          let targetLow = 0.06;
-          let targetMid = 0.05;
-          let targetHigh = 0.04;
+          let targetLow = 0.07;
+          let targetMid = 0.06;
+          let targetHigh = 0.05;
 
           if (isTalking) {
             if (micAnalyser && micFreqData) {
               micAnalyser.getByteFrequencyData(micFreqData);
               let sL = 0, sM = 0, sH = 0;
-              for (let i = 1; i <= 6; i++) sL += micFreqData[i] || 0;
-              for (let i = 7; i <= 18; i++) sM += micFreqData[i] || 0;
-              for (let i = 19; i <= 34; i++) sH += micFreqData[i] || 0;
-              targetLow = Math.min(1, (sL / (6 * 255)) * 1.55 + currentMicRms * 2.6);
-              targetMid = Math.min(1, (sM / (12 * 255)) * 1.7 + currentMicRms * 2.2);
-              targetHigh = Math.min(1, (sH / (16 * 255)) * 1.8 + currentMicRms * 1.7);
+              for (let i = 0; i < FFT_BINS; i++) {
+                const v = Math.min(1, ((micFreqData[i + 1] || 0) / 255) * 1.45 + currentMicRms * 1.5);
+                smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.28;
+              }
+              for (let i = 0; i < 6; i++) sL += smoothSpectrum[i];
+              for (let i = 6; i < 18; i++) sM += smoothSpectrum[i];
+              for (let i = 18; i < FFT_BINS; i++) sH += smoothSpectrum[i];
+              targetLow = Math.min(1, sL / 6);
+              targetMid = Math.min(1, sM / 12);
+              targetHigh = Math.min(1, sH / (FFT_BINS - 18));
             } else {
-              const e = Math.min(1, 0.16 + currentMicRms * 5.0);
+              const e = Math.min(1, 0.18 + currentMicRms * 5.0);
               targetLow = e; targetMid = e * 0.85; targetHigh = e * 0.7;
+              for (let i = 0; i < FFT_BINS; i++) {
+                smoothSpectrum[i] += (e - smoothSpectrum[i]) * 0.25;
+              }
             }
           } else if (isReceiving) {
-            const t = nowMs * 0.001;
-            targetLow = 0.40 + 0.28 * Math.abs(Math.sin(t * 4.8));
-            targetMid = 0.36 + 0.25 * Math.abs(Math.cos(t * 6.4));
-            targetHigh = 0.28 + 0.22 * Math.abs(Math.sin(t * 8.1));
+            for (let i = 0; i < FFT_BINS; i++) {
+              const v = 0.22 + 0.45 * Math.abs(Math.sin(i * 0.42 + t * 5.6) * Math.cos(i * 0.21 - t * 3.3));
+              smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.22;
+            }
+            targetLow = 0.45 + 0.25 * Math.abs(Math.sin(t * 4.8));
+            targetMid = 0.40 + 0.24 * Math.abs(Math.cos(t * 6.4));
+            targetHigh = 0.32 + 0.22 * Math.abs(Math.sin(t * 8.1));
+          } else {
+            for (let i = 0; i < FFT_BINS; i++) {
+              const v = 0.05 + 0.07 * Math.abs(Math.sin(i * 0.3 + t * 1.9));
+              smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.14;
+            }
           }
 
           smoothLow += (targetLow - smoothLow) * 0.24;
@@ -2748,84 +2814,82 @@
           smoothHigh += (targetHigh - smoothHigh) * 0.24;
           waveEnergy = (smoothLow + smoothMid + smoothHigh) / 3;
 
-          phase += dt * (2.2 + waveEnergy * 5.0);
+          phase += dt * (2.0 + waveEnergy * 4.8);
 
           const midY = ch * 0.5;
-          const padX = 14;
+          const padX = 12;
           const drawW = cw - padX * 2;
-          const steps = 110;
-          const maxAmp = ch * 0.38;
+          const steps = 140;
+          const maxAmp = ch * 0.37;
+          const activeScale = isTalking ? (0.36 + waveEnergy * 1.1) : (isReceiving ? (0.32 + waveEnergy * 0.9) : 0.18);
 
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
 
-          // Gradient matching the cyan -> sky -> lavender -> violet silk wave reference
-          const grad = ctx.createLinearGradient(padX, 0, cw - padX, 0);
-          if (isReceiving) {
-            grad.addColorStop(0, '#34d399');
-            grad.addColorStop(0.35, '#22d3ee');
-            grad.addColorStop(0.7, '#818cf8');
-            grad.addColorStop(1, '#c084fc');
-          } else {
-            grad.addColorStop(0, '#67e8f9');
-            grad.addColorStop(0.28, '#38bdf8');
-            grad.addColorStop(0.58, '#818cf8');
-            grad.addColorStop(0.82, '#a855f7');
-            grad.addColorStop(1, '#c084fc');
-          }
+          // Ribbon Family 1 (14 strands): Counter-weaving Violet -> Magenta -> Indigo lattice
+          drawRibbonFamily({
+            strands: 14,
+            lineWidth: 0.78,
+            alpha: isTalking ? 0.5 : (isReceiving ? 0.44 : 0.26),
+            c0: '#38bdf8', c1: '#818cf8', c2: '#c084fc', c3: '#ec4899',
+            f1: 4.5, s1: 1.25,
+            f2: 9.2, s2: -1.65,
+            f3: 15.0, s3: 2.15,
+            f4: 22.0, s4: 2.8,
+            twist: 2.2 + smoothMid * 1.3,
+            spread: 13,
+            pinchFreq: 3.5, pinchSpeed: 1.4
+          }, steps, padX, drawW, midY, maxAmp, activeScale);
 
-          // Two weaving multi-strand ribbon sets (total 16 razor-thin glowing strands)
-          const strands = 14;
-          const activeScale = isTalking ? (0.35 + waveEnergy * 1.15) : (isReceiving ? (0.3 + waveEnergy * 0.95) : 0.16);
+          // Ribbon Family 2 (14 strands): Primary Electric Cyan -> Sky -> Periwinkle -> Violet
+          drawRibbonFamily({
+            strands: 14,
+            lineWidth: 0.85,
+            alpha: isTalking ? 0.62 : (isReceiving ? 0.56 : 0.34),
+            c0: isReceiving ? '#34d399' : '#67e8f9',
+            c1: '#22d3ee',
+            c2: '#6366f1',
+            c3: '#a855f7',
+            f1: 5.8, s1: -1.45,
+            f2: 11.4, s2: 1.85,
+            f3: 17.6, s3: -2.35,
+            f4: 26.0, s4: -3.1,
+            twist: 2.5 + smoothLow * 1.4,
+            spread: 15,
+            pinchFreq: 4.2, pinchSpeed: -1.7
+          }, steps, padX, drawW, midY, maxAmp, activeScale);
 
-          for (let k = 0; k < strands; k++) {
-            const normK = (k / (strands - 1)) - 0.5; // -0.5 .. +0.5
-            const centerWeight = 1 - Math.abs(normK) * 1.35;
-            const alpha = Math.max(0.08, (isTalking || isReceiving ? 0.55 : 0.34) * centerWeight);
+          // Ribbon Family 3 (8 strands): High-frequency luminous white-cyan-lilac micro-filaments
+          drawRibbonFamily({
+            strands: 8,
+            lineWidth: 0.95,
+            alpha: isTalking ? (0.48 + waveEnergy * 0.42) : (isReceiving ? 0.45 : 0.22),
+            c0: '#e0f2fe', c1: '#67e8f9', c2: '#c4b5fd', c3: '#f0abfc',
+            f1: 7.5, s1: 1.9,
+            f2: 14.5, s2: -2.4,
+            f3: 23.0, s3: 3.2,
+            f4: 31.0, s4: -3.8,
+            twist: 1.3 + smoothHigh * 1.1,
+            spread: 8,
+            pinchFreq: 5.5, pinchSpeed: 2.2
+          }, steps, padX, drawW, midY, maxAmp * 0.82, activeScale);
 
-            const strandPhase = normK * (1.85 + smoothMid * 0.9);
-            const strandAmpScale = (0.55 + (1 - Math.abs(normK)) * 0.55) * activeScale;
-
-            ctx.beginPath();
-            for (let i = 0; i <= steps; i++) {
-              const nx = i / steps; // 0 .. 1
+          // Subtle luminous micro-sparks riding the wave crests when speaking/receiving
+          if (waveEnergy > 0.14) {
+            const sparkCount = 18;
+            for (let s = 0; s < sparkCount; s++) {
+              const nx = ((s / sparkCount) + t * (0.08 + (s % 3) * 0.03)) % 1;
+              const env = Math.pow(Math.sin(nx * Math.PI), 1.6);
               const x = padX + nx * drawW;
-
-              // Taper cleanly to a razor point at both left & right edges
-              const env = Math.pow(Math.sin(nx * Math.PI), 1.65);
-
-              // Multi-harmonic woven wave
-              const w1 = Math.sin(nx * Math.PI * 5.2 - phase * 1.15 + strandPhase) * (0.55 + smoothLow * 0.7);
-              const w2 = Math.sin(nx * Math.PI * 8.6 + phase * 1.45 - strandPhase * 1.3) * (0.35 + smoothMid * 0.55);
-              const w3 = Math.cos(nx * Math.PI * 13.0 - phase * 1.9 + strandPhase * 0.7) * (0.18 + smoothHigh * 0.35);
-
-              const y = midY + (w1 + w2 + w3) * env * maxAmp * strandAmpScale;
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
+              const y = midY + Math.sin(nx * Math.PI * 8.5 - phase * 1.5 + s) * env * maxAmp * activeScale * 0.85;
+              const r = (0.9 + (s % 3) * 0.45) * (0.7 + waveEnergy * 0.8);
+              ctx.fillStyle = s % 2 === 0 ? 'rgba(103, 232, 249, 0.85)' : 'rgba(216, 180, 254, 0.85)';
+              ctx.globalAlpha = env * Math.min(0.95, waveEnergy * 1.4);
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fill();
             }
-
-            ctx.strokeStyle = grad;
-            ctx.globalAlpha = alpha;
-            ctx.lineWidth = k === Math.floor(strands / 2) ? 1.4 : 0.9;
-            ctx.stroke();
           }
-
-          // Bright center core filament for luminous white-cyan highlight
-          ctx.beginPath();
-          for (let i = 0; i <= steps; i++) {
-            const nx = i / steps;
-            const x = padX + nx * drawW;
-            const env = Math.pow(Math.sin(nx * Math.PI), 1.5);
-            const w = Math.sin(nx * Math.PI * 6.0 - phase * 1.25) * (0.45 + smoothMid * 0.75)
-                    + Math.cos(nx * Math.PI * 10.5 + phase * 1.6) * (0.22 + smoothHigh * 0.4);
-            const y = midY + w * env * maxAmp * activeScale * 0.75;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.strokeStyle = '#e0f2fe';
-          ctx.globalAlpha = isTalking ? (0.45 + waveEnergy * 0.45) : (isReceiving ? 0.45 : 0.25);
-          ctx.lineWidth = 1.25;
-          ctx.stroke();
 
           ctx.restore();
         }
