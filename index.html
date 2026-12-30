@@ -3748,8 +3748,14 @@
           emerald: createGlowSprite('rgba(230, 255, 245, 1)', 'rgba(52, 211, 153, 0.78)', 'rgba(16, 185, 129, 0.16)')
         };
 
+        // The wave must stay between the status text and the mic at any loudness.
+        // 18px leaves room for the largest glowing dot, so its glow is never cut off at the edge.
+        function waveLimit() {
+          return Math.max(8, Math.min(ch * 0.375, ch / 2 - 18));
+        }
+
         function drawParticleRibbon(cfg, dotSteps, padX, drawW, midY, maxAmp, activeScale, isReceiving) {
-          const halfLimit = ch * 0.375;
+          const halfLimit = waveLimit();
 
           // Subtle soft gossamer guide thread behind the glowing dots
           const grad = ctx.createLinearGradient(padX, 0, cw - padX, 0);
@@ -3935,7 +3941,7 @@
 
           // Floating dreamy ambient bokeh dust around the wave
           const mistCount = 26;
-          const halfLimit = ch * 0.35;
+          const halfLimit = waveLimit();
           for (let s = 0; s < mistCount; s++) {
             const nx = ((s / mistCount) + t * (0.04 + (s % 4) * 0.018)) % 1;
             const env = Math.pow(Math.sin(nx * Math.PI), 1.4);
