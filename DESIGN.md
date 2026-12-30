@@ -23,6 +23,7 @@ Colour never carries a state alone: the label changes too.
 ## Mic
 - The wave has its own space above the mic. However loud the voice, it never rises above the status text or drops to the mic. The mic is the icon alone, a floating glass head with no arms or stand: no ring or disc in any state. The tap area is large but invisible.
 - While the mic is open the wave is a live spectrum of the voice: left is low pitch, right is high (80 Hz to 8 kHz, even steps per octave), height is volume. Quiet and silence stay flat.
+- When a part of the wave reaches half of the full height, the frequency measured there (such as 3.2kHz) glows in small text just above it and fades out in 1.5 seconds. At most three at a time, never overlapping, always between the status text and the wave. Only for the user's own voice: other people's voices arrive without their pitch.
 - One tap opens the mic, the next tap closes it. Holding it (300ms or more) is hold-to-talk.
 
 | State | Icon | Label |
