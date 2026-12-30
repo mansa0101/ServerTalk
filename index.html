@@ -979,17 +979,23 @@
       color: #fff;
       -webkit-tap-highlight-color: transparent;
     }
-    .ptt-btn svg {
-      fill: none;
-      stroke: currentColor;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      stroke-width: 2.8;
-      width: 114px;
-      height: 114px;
-      /* a hairline edge keeps the icon readable over bright dots without a dark patch */
-      filter: drop-shadow(0 0 1px #070713) drop-shadow(0 0 1px #070713);
+    .mic-icon {
+      position: relative;
+      flex: none;
+      width: 104px;
+      height: 117px;
       transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .mic-icon > * {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      stroke-linecap: round;
+    }
+    /* off: colour drained, cut by a slash. on: full colour with a soft light of its own */
+    .mic-art {
+      filter: saturate(0.15) brightness(0.78);
     }
     .ptt-label {
       position: absolute;
@@ -999,29 +1005,15 @@
       font-weight: 600;
       white-space: nowrap;
     }
-    /* on: lit in the wave's colours. off: plain, cut by a slash */
-    .ptt-wrap.talking .ptt-btn svg {
-      transform: scale(1.08);
-      filter: drop-shadow(0 0 5px rgba(150, 120, 255, 0.95)) drop-shadow(0 0 16px rgba(120, 90, 255, 0.6));
-    }
-    .mic-art {
-      mask: url(#micCut);
-      stroke: #c9c7ea;
+    .ptt-wrap.talking .mic-icon {
+      transform: scale(1.06);
     }
     .ptt-wrap.talking .mic-art {
-      mask: none;
-      stroke: url(#micOn);
+      filter: drop-shadow(0 0 9px rgba(140, 100, 255, 0.7));
     }
+    /* the mesh lights up from inside as the voice gets louder */
     .mic-live {
-      stroke-width: 3.3;
-      opacity: 0.6;
-    }
-    .ptt-wrap.talking .mic-live {
-      opacity: 1;
-    }
-    /* the slats light up from the bottom as the voice gets louder */
-    .ptt-wrap.talking .mic-live {
-      opacity: clamp(0.5, calc(var(--lvl, 0) * 9 - var(--i)), 1);
+      opacity: var(--lvl, 0);
     }
     .ptt-wrap.talking .mic-slash {
       display: none;
@@ -1684,8 +1676,8 @@
       .ptt-wrap {
         height: 190px;
       }
-      .ptt-btn svg {
-        width: 76px;
+      .mic-icon {
+        width: 68px;
         height: 76px;
       }
       .ptt-btn {
@@ -1980,31 +1972,33 @@
 
         <div id="pttWrap" class="ptt-wrap">
           <button id="pttBtn" type="button" class="ptt-btn" aria-label="แตะเพื่อเปิดไมค์">
-            <svg viewBox="0 0 64 72" aria-hidden="true">
-              <defs>
-                <linearGradient id="micOn" x1="12" y1="4" x2="52" y2="66" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" stop-color="#5feaff" />
-                  <stop offset="0.45" stop-color="#a3a0ff" />
-                  <stop offset="0.75" stop-color="#d58bff" />
-                  <stop offset="1" stop-color="#ff8ccb" />
-                </linearGradient>
-                <mask id="micCut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="72">
-                  <rect width="64" height="72" fill="#fff" stroke="none" />
-                  <path d="M11 9l42 52" stroke="#000" stroke-width="8" />
-                </mask>
-              </defs>
-              <g class="mic-art">
-                <line class="mic-live" style="--i: 6" x1="26.7" x2="37.3" y1="6.4" y2="6.4" />
-                <line class="mic-live" style="--i: 5" x1="23.0" x2="41.0" y1="12.0" y2="12.0" />
-                <line class="mic-live" style="--i: 4" x1="22.6" x2="41.4" y1="17.6" y2="17.6" />
-                <line class="mic-live" style="--i: 3" x1="22.6" x2="41.4" y1="23.2" y2="23.2" />
-                <line class="mic-live" style="--i: 2" x1="22.6" x2="41.4" y1="28.8" y2="28.8" />
-                <line class="mic-live" style="--i: 1" x1="23.1" x2="40.9" y1="34.4" y2="34.4" />
-                <line class="mic-live" style="--i: 0" x1="27.3" x2="36.7" y1="40.0" y2="40.0" />
-                <path d="M13 29v3a19 19 0 0 0 38 0v-3M32 51.5v7M24 66h16" />
-              </g>
-              <path class="mic-slash" d="M11 9l42 52" />
-            </svg>
+            <span class="mic-icon" aria-hidden="true">
+              <svg class="mic-art" viewBox="0 0 64 72">
+                <defs>
+                  <linearGradient id="micHead">
+                    <stop offset="0" stop-color="#8ff3ff" /><stop offset="0.18" stop-color="#3b8dff" /><stop offset="0.5" stop-color="#3a2a9c" /><stop offset="0.82" stop-color="#8b3de0" /><stop offset="1" stop-color="#ff9ad6" />
+                  </linearGradient>
+                  <linearGradient id="micLow">
+                    <stop offset="0" stop-color="#b9c6ff" /><stop offset="0.22" stop-color="#5a5fd0" /><stop offset="0.55" stop-color="#1d1850" /><stop offset="0.85" stop-color="#6a42c8" /><stop offset="1" stop-color="#e9b8ff" />
+                  </linearGradient>
+                  <linearGradient id="micArm">
+                    <stop offset="0" stop-color="#7df0ff" /><stop offset="0.5" stop-color="#8d86ff" /><stop offset="1" stop-color="#ff9ad6" />
+                  </linearGradient>
+                  <radialGradient id="micShine" cx="0.33" cy="0.2" r="0.5">
+                    <stop offset="0" stop-color="#fff" stop-opacity="0.95" /><stop offset="1" stop-color="#fff" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <path fill="url(#micHead)" d="M19.5 28V17a12.5 12.5 0 0 1 25 0v11z" />
+                <path fill="#0b0a2a" fill-opacity="0.55" d="M25.45 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0" />
+                <path class="mic-live" fill="#e6fdff" d="M25.45 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 7.0a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 9.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 12.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 15.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 17.8a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 20.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M22.55 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M25.45 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M28.35 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M31.25 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M34.15 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M37.05 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M39.95 23.2a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M21.10 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M24.00 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M26.90 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M29.80 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M32.70 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M35.60 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M38.50 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0M41.40 25.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0" />
+                <path fill="url(#micShine)" d="M19.5 28V17a12.5 12.5 0 0 1 25 0v11z" />
+                <path fill="url(#micLow)" d="M19.5 30h25v3.5a12.5 12.5 0 0 1-25 0z" />
+                <rect class="mic-band" x="18.5" y="27.2" width="27" height="3.6" rx="1.8" fill="#d9fbff" />
+                <path d="M22.5 33.5a9.5 9.5 0 0 0 3.5 6.8" stroke="#fff" stroke-opacity="0.7" stroke-width="1.3" fill="none" />
+                <path fill="url(#micArm)" d="M10 27.5a2 2 0 0 1 4 0V33a18 18 0 0 0 36 0v-5.5a2 2 0 0 1 4 0V33a22 22 0 0 1-20 21.9V63h6.5a2.2 2.2 0 0 1 0 4.4h-17a2.2 2.2 0 0 1 0-4.4H30v-8.1A22 22 0 0 1 10 33z" />
+              </svg>
+              <svg class="mic-slash" viewBox="0 0 64 72"><path d="M9 8l46 54" stroke="#0b0a22" stroke-width="7" /><path d="M9 8l46 54" stroke="#fff" stroke-width="3" /></svg>
+            </span>
             <span id="pttLabel" class="ptt-label">แตะเพื่อเปิดไมค์</span>
           </button>
           <canvas id="waveCanvas" class="wave-canvas"></canvas>
@@ -3930,11 +3924,11 @@
             }
           }
 
-          // The mic icon lights up with the loudest pitch of the moment
-          const lvl = isTalking ? Math.max.apply(null, bandLevel).toFixed(2) : '0';
-          if (lvl !== shownLevel) {
-            shownLevel = lvl;
-            pttBtn.style.setProperty('--lvl', lvl);
+          // The mic icon follows the loudest pitch of the moment
+          const lvl = isTalking ? Math.max(0, Math.max.apply(null, bandLevel) - 0.05) / 0.95 : 0;
+          if (lvl.toFixed(2) !== shownLevel) {
+            shownLevel = lvl.toFixed(2);
+            pttBtn.style.setProperty('--lvl', shownLevel);
           }
 
           let sL = 0, sM = 0, sH = 0;
