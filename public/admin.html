@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>อนุมัติผู้สมัคร - ServTalk</title>
+  <style>
+    :root {
+      --bg: #0b1120; --surface: #131c31; --surface-2: #1c2842;
+      --border: rgba(148, 163, 184, 0.18); --text: #f1f5f9; --muted: #94a3b8;
+      --accent: #38bdf8; --accent-dark: #0369a1; --green: #15803d; --red: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text); font-size: 16px; line-height: 1.5;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 55%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+    }
+    .hidden { display: none !important; }
+    main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: 21px; }
+    h2 { margin: 0; font-size: 17px; }
+    .sub { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .name { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+    .row { display: flex; gap: 10px; }
+    .row > button { flex: 1; }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+    input {
+      width: 100%; min-height: 48px; padding: 10px 14px; font: inherit; font-size: 16px; color: var(--text);
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+    }
+    button, .link {
+      min-height: 48px; padding: 10px 16px; font: inherit; font-weight: 700; color: var(--text); cursor: pointer;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .primary { background: var(--accent-dark); color: #fff; }
+    .approve { background: var(--green); color: #fff; }
+    .reject { background: transparent; color: var(--red); border-color: var(--red); }
+    .small { min-height: 44px; font-size: 14px; }
+    .alert { border-radius: 12px; padding: 12px 14px; background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.5); }
+    .alert.ok { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); }
+    .empty { text-align: center; color: var(--muted); padding: 32px 16px; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>อนุมัติผู้สมัคร</h1>
+        <div id="who" class="sub">ServTalk</div>
+      </div>
+      <button id="logoutBtn" type="button" class="small hidden">ออกจากระบบ</button>
+    </header>
+
+    <div id="alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+    <form id="loginForm" class="card stack hidden">
+      <h2>เข้าสู่ระบบผู้ดูแล</h2>
+      <div class="sub">ใช้ชื่อผู้ใช้และรหัสผ่าน ServTalk ของบัญชี Master</div>
+      <label>ชื่อผู้ใช้
+        <input id="loginUser" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+      </label>
+      <label>รหัสผ่าน
+        <input id="loginPass" type="password" autocomplete="current-password" required />
+      </label>
+      <button id="loginBtn" type="submit" class="primary">เข้าสู่ระบบ</button>
+    </form>
+
+    <section id="panel" class="stack hidden">
+      <header>
+        <h2 id="count">กำลังโหลด...</h2>
+        <button id="refreshBtn" type="button" class="small">รีเฟรช</button>
+      </header>
+      <div id="list" class="stack"></div>
+    </section>
+
+    <a href="./">กลับหน้า ServTalk</a>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      // Every action is authorised by the server (requireMaster_ in src/Code.js); this page only displays it.
+      const API_URL = 'https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec';
+      const SESSION_KEY = 'servtalk_session'; // shared with index.html
+      const REFRESH_MS = 60000;
+
+      const $ = function (id) { return document.getElementById(id); };
+      let session = null; // { user, authToken }
+      let users = [];
+      let confirming = ''; // username whose rejection is awaiting confirmation
+      let busy = false;
+
+      async function api(payload) {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        return res.json();
+      }
+
+      function asMaster(payload) {
+        return api(Object.assign({ username: session.user.username, authToken: session.authToken }, payload));
+      }
+
+      function showAlert(msg, ok) {
+        $('alert').textContent = msg || '';
+        $('alert').className = 'alert' + (ok ? ' ok' : '') + (msg ? '' : ' hidden');
+      }
+
+      function showLogin() {
+        session = null;
+        users = [];
+        confirming = '';
+        $('list').replaceChildren();
+        $('who').textContent = 'ServTalk';
+        $('panel').classList.add('hidden');
+        $('logoutBtn').classList.add('hidden');
+        $('loginForm').classList.remove('hidden');
+      }
+
+      function showPanel() {
+        $('who').textContent = 'ผู้ดูแล: ' + session.user.username;
+        $('loginForm').classList.add('hidden');
+        $('panel').classList.remove('hidden');
+        $('logoutBtn').classList.remove('hidden');
+      }
+
+      function pendingUsers() {
+        return users.filter(function (u) { return u.status === 'pending'; });
+      }
+
+      function formatDate(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? '' : 'สมัครเมื่อ ' + d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text) node.textContent = text;
+        return node;
+      }
+
+      function button(text, className, onClick) {
+        const b = el('button', className, text);
+        b.type = 'button';
+        b.disabled = busy;
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
+      function render() {
+        const pending = pendingUsers();
+        $('count').textContent = 'รออนุมัติ ' + pending.length + ' คน';
+        document.title = (pending.length ? '(' + pending.length + ') ' : '') + 'อนุมัติผู้สมัคร - ServTalk';
+        $('refreshBtn').disabled = busy;
+        const cards = pending.map(function (u) {
+          const card = el('div', 'card stack');
+          const info = el('div');
+          info.append(el('div', 'name', u.username), el('div', 'sub', u.email), el('div', 'sub', formatDate(u.createdAt)));
+          const row = el('div', 'row');
+          if (confirming === u.username) {
+            card.append(info, el('div', '', 'ปฏิเสธคนนี้ใช่ไหม? ใบสมัครจะถูกลบออกจากระบบ'));
+            row.append(
+              button('ไม่ใช่ กลับไป', '', function () { confirming = ''; render(); }),
+              button('ใช่ ปฏิเสธ', 'reject', function () { decide(u, false); })
+            );
+          } else {
+            card.append(info);
+            row.append(
+              button('ปฏิเสธ', 'reject', function () { confirming = u.username; render(); }),
+              button('อนุมัติ', 'approve', function () { decide(u, true); })
+            );
+          }
+          card.append(row);
+          return card;
+        });
+        $('list').replaceChildren.apply($('list'), cards.length ? cards : [el('div', 'card empty', 'ไม่มีคนรออนุมัติตอนนี้')]);
+      }
+
+      // Returns false when the server refuses the list, i.e. the session is not a usable Master session.
+      async function loadUsers() {
+        const res = await asMaster({ action: 'listUsers' });
+        if (!res || !res.ok) {
+          showLogin();
+          showAlert((res && res.error) || 'กรุณาเข้าสู่ระบบอีกครั้ง');
+          return false;
+        }
+        users = res.users || [];
+        return true;
+      }
+
+      async function run(task) {
+        if (busy) return;
+        busy = true;
+        if (session) render();
+        try {
+          await task();
+        } catch (e) {
+          showAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณากดรีเฟรชเพื่อดูสถานะล่าสุด');
+        } finally {
+          busy = false;
+          if (session) render();
+        }
+      }
+
+      function refresh() {
+        return run(async function () {
+          if (await loadUsers()) showAlert('');
+        });
+      }
+
+      function decide(u, approve) {
+        return run(async function () {
+          showAlert('');
+          // Re-read first: rejecting deletes the row, so never act on someone already approved elsewhere.
+          if (!(await loadUsers())) return;
+          confirming = '';
+          if (!pendingUsers().some(function (p) { return p.username === u.username; })) {
+            showAlert(u.username + ' ไม่ได้รออนุมัติแล้ว อาจมีคนจัดการไปก่อน');
+            return;
+          }
+          const res = await asMaster({ action: 'approveUser', targetUsername: u.username, approve: approve, role: 'User' });
+          if (!res || !res.ok) {
+            showAlert((res && res.error) || 'ทำรายการไม่สำเร็จ กรุณาลองใหม่');
+            return;
+          }
+          users = res.users || [];
+          showAlert((approve ? 'อนุมัติ ' : 'ปฏิเสธ ') + u.username + ' แล้ว', true);
+        });
+      }
+
+      $('loginForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (busy) return;
+        busy = true;
+        $('loginBtn').disabled = true;
+        $('loginBtn').textContent = 'กำลังเข้าสู่ระบบ...';
+        showAlert('');
+        try {
+          const res = await api({ action: 'loginUser', username: $('loginUser').value.trim(), password: $('loginPass').value });
+          if (!res || !res.ok) {
+            showAlert((res && res.error) || 'เข้าสู่ระบบไม่สำเร็จ');
+          } else if (String(res.user.role).toLowerCase() !== 'master') {
+            showAlert('บัญชีนี้ไม่ใช่ Master จึงอนุมัติผู้สมัครไม่ได้');
+          } else {
+            session = { user: res.user, authToken: res.authToken };
+            try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (err) {}
+            $('loginPass').value = '';
+            if (await loadUsers()) showPanel();
+          }
+        } catch (err) {
+          showLogin();
+          showAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+        } finally {
+          busy = false;
+          $('loginBtn').disabled = false;
+          $('loginBtn').textContent = 'เข้าสู่ระบบ';
+          if (session) render();
+        }
+      });
+
+      $('refreshBtn').addEventListener('click', refresh);
+      $('logoutBtn').addEventListener('click', function () {
+        if (busy) return;
+        try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+        showLogin();
+        showAlert('');
+      });
+
+      setInterval(function () {
+        if (session && !busy && !confirming && !document.hidden) refresh();
+      }, REFRESH_MS);
+
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (e) {}
+      if (saved && saved.user && saved.authToken && String(saved.user.role).toLowerCase() === 'master') {
+        session = saved;
+        showPanel();
+        refresh();
+      } else {
+        showLogin();
+      }
+    })();
+  </script>
+</body>
+</html>
