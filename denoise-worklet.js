@@ -3,6 +3,14 @@
 // https://github.com/jitsi/rnnoise-wasm (Apache-2.0). RNNoise needs 48 kHz audio in 480-sample frames.
 const FRAME = 480;
 const RING = 4096;
+const LISTEN_FRAMES = 10; // The command listener gets 100 ms at a time
+
+// Low-pass filter for going from 48 kHz to 16 kHz
+const TAPS = 31;
+const LOWPASS = Float32Array.from({ length: TAPS }, function (_, i) {
+  const k = i - (TAPS - 1) / 2;
+  return (k ? Math.sin(Math.PI * k / 3) / (Math.PI * k) : 1 / 3) * (0.54 + 0.46 * Math.cos(2 * Math.PI * k / (TAPS - 1)));
+});
 
 class DenoiseProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -30,11 +38,34 @@ class DenoiseProcessor extends AudioWorkletProcessor {
     this.voicePeak = 0;
     this.framesSincePost = 0;
     this.stopped = false;
+    this.listen = options.processorOptions.listen === true;
+    this.history = new Float32Array(TAPS - 1 + FRAME);
+    this.heard = [];
+    this.voices = [];
     this.port.onmessage = () => {
       this.stopped = true;
       x.h(this.state); // rnnoise_destroy
       x.i(this.ptr); // free
     };
+  }
+
+  collect(voice) {
+    const h = this.history;
+    h.copyWithin(0, FRAME);
+    for (let k = 0; k < FRAME; k++) h[TAPS - 1 + k] = this.frame[k] / 32768;
+    const out = new Float32Array(FRAME / 3);
+    for (let i = 0; i < out.length; i++) {
+      let sum = 0;
+      for (let k = 0; k < TAPS; k++) sum += LOWPASS[k] * h[i * 3 + k];
+      out[i] = sum;
+    }
+    this.heard.push(out);
+    this.voices.push(voice);
+    if (this.heard.length === LISTEN_FRAMES) {
+      this.port.postMessage({ frames: this.heard, voices: this.voices });
+      this.heard = [];
+      this.voices = [];
+    }
   }
 
   process(inputs, outputs) {
@@ -51,8 +82,9 @@ class DenoiseProcessor extends AudioWorkletProcessor {
           this.ring[this.writePos] = this.frame[k] / 32768;
           this.writePos = (this.writePos + 1) % RING;
         }
+        if (this.listen) this.collect(voice);
         this.voicePeak = Math.max(this.voicePeak, voice);
-        if (++this.framesSincePost >= 2) {
+        if (!this.listen && ++this.framesSincePost >= 2) {
           this.port.postMessage(this.voicePeak);
           this.voicePeak = 0;
           this.framesSincePost = 0;

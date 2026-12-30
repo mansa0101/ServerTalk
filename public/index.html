@@ -1252,7 +1252,8 @@
 
         <div class="controls-grid">
           <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
-          <button id="wakeWordBtn" type="button" class="toggle-btn active">🗣️ คำสั่งเสียง: เปิด</button>
+          <button id="wakeWordBtn" type="button" class="toggle-btn">🗣️ คำสั่งเสียง: ปิด</button>
+          <button id="calibrateBtn" type="button" class="toggle-btn">🎯 Calibrate เสียงของฉัน</button>
           <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
           <button id="antiEchoBtn" type="button" class="toggle-btn active">🛡️ กัน Echo: เปิด</button>
         </div>
@@ -1312,6 +1313,20 @@
     </div>
   </div>
 
+  <div id="calibrateDialog" class="mic-help hidden" role="dialog" aria-modal="true" aria-labelledby="calibrateTitle">
+    <div class="mic-help-card">
+      <h2 id="calibrateTitle">🎯 Calibrate เสียงของฉัน</h2>
+      <p id="calibrateText"></p>
+      <h2 id="calibratePhrase" style="margin:14px 0; text-align:center;"></h2>
+      <p id="calibrateStatus" role="status" aria-live="polite"></p>
+      <button id="calibrateRestartBtn" class="btn-secondary" type="button">🔄 เริ่มอัดใหม่</button>
+      <button id="calibrateDeleteBtn" class="btn-ghost" type="button">🗑️ ลบเสียงที่บันทึกไว้</button>
+      <button id="calibrateCloseBtn" class="btn-primary" type="button">ปิด</button>
+      <p class="mic-help-detail">เสียงประมวลผลในเครื่องนี้เท่านั้น ไม่ส่งออกไปไหน และเก็บไว้เฉพาะรูปแบบเสียงในเบราว์เซอร์นี้</p>
+    </div>
+  </div>
+
+  <script src="voice-command.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1373,8 +1388,7 @@
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
       const CMD_MIC_ON = 'ServTalk turn on the microphone';
       const CMD_MIC_OFF = 'ServTalk turn off the microphone';
-      // Speech recognition does not know the name "ServTalk", so accept what it usually hears instead
-      const MIC_COMMAND_REGEX = /\b(?:serv|serve|serves|served|surf|surfs|serf|server|sir|search)[\s'-]*(?:talk|talks|tok|tock|talked)[\s,.!-]*turn(?:ed)?\s*(on|off)\s*(?:the\s*)?(?:microphone|mic|mike)\b/gi;
+      const CALIBRATE_REPEATS = 3;
 
       const RTC_CONFIG = {
         bundlePolicy: 'max-bundle',
@@ -1448,11 +1462,12 @@
       let isTalking = false;
       let isMicLocked = false;
       let isVoiceActivated = false;
-      let isWakeWordEnabled = true;
-      let wakeRecognition = null;
+      let isWakeWordEnabled = false;
       let isWakeListening = false;
-      let localSpeechReady = null;        // Promise<boolean>
-      let wakeRestartTimer = null;
+      let voiceModel = null;              // The user's own recordings of the two commands
+      let voiceTap = null;                // { source, node, sink } while listening
+      let calibration = null;             // { recordings, cmd, misses } while the dialog is open
+      let micOpening = null;              // Promise while the browser is opening the mic
       let lastVoiceDetectedAt = 0;
       let silenceCheckTimer = null;
       let isSpeakingPrompt = false;
@@ -2558,9 +2573,8 @@
 
         // Start voice command listener & futuristic waveform canvas
         startWaveVisualizer();
-        if (isWakeWordEnabled) {
-          setTimeout(startWakeWordListener, 400);
-        }
+        loadVoiceModel();
+        setTimeout(startWakeWordListener, 400);
 
         loadDenoiser(ensureAudioContext()); // Ready before the first talk
         scheduleNextPoll(POLL_FAST_MS);
@@ -2568,6 +2582,7 @@
 
       function exitVoiceRoom() {
         stopWaveVisualizer();
+        if (calibration) closeCalibration();
         stopWakeWordListener();
         stopTalking();
         if (pollTimer) {
@@ -2646,123 +2661,190 @@
         });
       }
 
+      function voiceStoreKey() {
+        return 'servtalk_voice_' + ((currentUser && currentUser.username) || 'guest');
+      }
+
+      function loadVoiceModel() {
+        let saved = null;
+        try { saved = VoiceCommand.unpack(localStorage.getItem(voiceStoreKey())); } catch (e) {}
+        voiceModel = saved ? VoiceCommand.train(saved) : null;
+        let wanted = true;
+        try { wanted = localStorage.getItem('servtalk_voice_off') !== '1'; } catch (e) {}
+        setVoiceCommandsEnabled(!!voiceModel && wanted);
+      }
+
+      function setVoiceCommandsEnabled(on) {
+        isWakeWordEnabled = on;
+        wakeWordBtn.classList.toggle('active', on);
+        wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ' + (on ? 'เปิด' : 'ปิด');
+        updateSpeakingUI();
+      }
+
+      // Listens on this device only: mic -> voice isolation -> comparison with the user's recordings
       async function startWakeWordListener() {
-        if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
-        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!localSpeechReady) localSpeechReady = checkLocalSpeechRecognition(SR);
-        if (!(await localSpeechReady)) {
-          isWakeWordEnabled = false;
-          wakeWordBtn.classList.remove('active');
-          if (SR && 'processLocally' in SR.prototype) {
-            // Language pack missing or its download failed: the button tries again
-            localSpeechReady = null;
-            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
-            addLog('⚠️ ยังเปิดคำสั่งเสียงแบบในเครื่องไม่ได้ กดปุ่มคำสั่งเสียงเพื่อลองใหม่');
-          } else {
-            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ใช้ไม่ได้บนเครื่องนี้';
-            wakeWordBtn.title = 'เบราว์เซอร์นี้ต้องส่งเสียงไปประมวลผลภายนอก จึงปิดไว้';
-            wakeWordBtn.disabled = true;
-          }
-          updateSpeakingUI();
-          return;
-        }
-        if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
-        if (isWakeListening) return;
+        if (!inRoom || isWakeListening || (!isWakeWordEnabled && !calibration)) return;
+        isWakeListening = true;
         try {
-          if (!wakeRecognition) {
-            wakeRecognition = new SR();
-            wakeRecognition.processLocally = true;
-            wakeRecognition.continuous = true;
-            wakeRecognition.interimResults = true;
-            // the commands are spoken in English
-            wakeRecognition.lang = 'en-US';
-
-            wakeRecognition.onstart = function () {
-              isWakeListening = true;
-              updateSpeakingUI();
-            };
-
-            wakeRecognition.onresult = function (ev) {
-              if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
-              if (Date.now() < voiceCmdCooldownUntil) return;
-
-              for (let i = ev.resultIndex; i < ev.results.length; i++) {
-                const transcript = (ev.results[i][0] && ev.results[i][0].transcript) || '';
-                if (!transcript) continue;
-
-                const command = parseMicCommand(transcript);
-
-                // Close mic while talking
-                if (isTalking && command === 'off') {
-                  voiceCmdCooldownUntil = Date.now() + 1800;
-                  onVoiceCloseMicTriggered();
-                  break;
-                }
-
-                // Open mic when idle
-                if (!isTalking && command === 'on') {
-                  voiceCmdCooldownUntil = Date.now() + 1800;
-                  onWakeWordTriggered();
-                  break;
-                }
-              }
-            };
-
-            wakeRecognition.onerror = function (ev) {
-              isWakeListening = false;
-              if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
-                isWakeWordEnabled = false;
-                wakeWordBtn.classList.remove('active');
-                wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
-                addLog('⚠️ กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง');
-              }
-            };
-
-            wakeRecognition.onend = function () {
-              isWakeListening = false;
-              if (inRoom && isWakeWordEnabled && !isSpeakingPrompt) {
-                if (wakeRestartTimer) clearTimeout(wakeRestartTimer);
-                wakeRestartTimer = setTimeout(startWakeWordListener, 350);
-              }
-            };
+          const ctx = ensureAudioContext();
+          const module = await loadDenoiser(ctx);
+          if (!module) {
+            setVoiceCommandsEnabled(false);
+            throw new Error('เบราว์เซอร์นี้ยังใช้คำสั่งเสียงไม่ได้');
           }
-          wakeRecognition.start();
+          if (!isMicStreamUsable()) await openMicStream();
+          if (!inRoom || !isWakeListening) {
+            isWakeListening = false;
+            releaseIdleMic();
+            return;
+          }
+          micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
+
+          const node = createDenoiseNode(ctx, module, true);
+          if (!node) throw new Error('AudioWorklet');
+          const feed = VoiceCommand.createSegmenter(onUtterance);
+          node.port.onmessage = function (ev) {
+            for (let i = 0; i < ev.data.frames.length; i++) feed(ev.data.frames[i], ev.data.voices[i]);
+          };
+          const sink = ctx.createGain(); // Keeps the node running without being heard
+          sink.gain.value = 0;
+          const source = ctx.createMediaStreamSource(micStream);
+          source.connect(node);
+          node.connect(sink);
+          sink.connect(ctx.destination);
+          voiceTap = { source: source, node: node, sink: sink };
+          updateSpeakingUI();
         } catch (err) {
           isWakeListening = false;
-        }
-      }
-
-      // Returns 'on', 'off' or '' for the last command in what was heard
-      function parseMicCommand(transcript) {
-        const found = Array.from(transcript.matchAll(MIC_COMMAND_REGEX));
-        return found.length ? found[found.length - 1][1].toLowerCase() : '';
-      }
-
-      // Voice commands run only where the browser can recognize speech on this device.
-      // Otherwise it would send the microphone audio to Google or Apple.
-      async function checkLocalSpeechRecognition(SR) {
-        if (!SR || !('processLocally' in SR.prototype) || !SR.available) return false;
-        const options = { langs: ['en-US'], processLocally: true };
-        try {
-          const state = await SR.available(options);
-          if (state === 'available') return true;
-          if (state === 'unavailable') return false;
-          addLog('⏳ กำลังดาวน์โหลดตัวฟังคำสั่งเสียงมาไว้ในเครื่อง');
-          return await SR.install(options);
-        } catch (e) {
-          return false;
+          const reason = err && err.message ? err.message : String(err);
+          addLog('⚠️ เปิดตัวฟังคำสั่งเสียงไม่ได้: ' + reason);
+          if (calibration) byCalibrateId('Status').textContent = '⚠️ เปิดไมค์ไม่ได้: ' + reason;
         }
       }
 
       function stopWakeWordListener() {
-        if (wakeRestartTimer) {
-          clearTimeout(wakeRestartTimer);
-          wakeRestartTimer = null;
-        }
         isWakeListening = false;
-        if (wakeRecognition) {
-          try { wakeRecognition.stop(); } catch (e) {}
+        if (voiceTap) {
+          voiceTap.node.port.onmessage = null;
+          voiceTap.node.port.postMessage('stop');
+          [voiceTap.source, voiceTap.node, voiceTap.sink].forEach(function (n) {
+            try { n.disconnect(); } catch (e) {}
+          });
+          voiceTap = null;
         }
+        releaseIdleMic();
+      }
+
+      // Closing an unused mic saves battery and lets Bluetooth headsets return to full quality
+      function releaseIdleMic() {
+        if (!isTalking && !isMicStarting && !isWakeListening && !micOpening) closeMicStream();
+      }
+
+      function onUtterance(samples) {
+        const frames = VoiceCommand.features(samples);
+        if (!frames) return;
+        if (calibration) {
+          onCalibrationUtterance(frames);
+          return;
+        }
+        if (!voiceModel || !isWakeWordEnabled || isSpeakingPrompt || Date.now() < voiceCmdCooldownUntil) return;
+        const command = VoiceCommand.classify(frames, voiceModel).command;
+        if (command === 'off' && isTalking && isMicLocked) {
+          voiceCmdCooldownUntil = Date.now() + 1800;
+          onVoiceCloseMicTriggered();
+        } else if (command === 'on' && !isTalking && !isMicStarting) {
+          voiceCmdCooldownUntil = Date.now() + 1800;
+          onWakeWordTriggered();
+        }
+      }
+
+      // ==================== Calibrate: each user records the commands in their own voice ====================
+      function byCalibrateId(name) {
+        return document.getElementById('calibrate' + name);
+      }
+
+      function openCalibration() {
+        if (!inRoom) return;
+        stopTalking();
+        calibration = { recordings: { on: [], off: [] }, cmd: 'on', misses: 0 };
+        byCalibrateId('Dialog').classList.remove('hidden');
+        byCalibrateId('DeleteBtn').classList.toggle('hidden', !voiceModel);
+        byCalibrateId('Status').textContent = '🎙️ กำลังฟัง...';
+        renderCalibration();
+        startWakeWordListener();
+      }
+
+      function closeCalibration() {
+        calibration = null;
+        byCalibrateId('Dialog').classList.add('hidden');
+        if (!isWakeWordEnabled) stopWakeWordListener();
+      }
+
+      function renderCalibration() {
+        const cmd = calibration.cmd;
+        if (cmd) {
+          const done = calibration.recordings[cmd].length;
+          byCalibrateId('Text').textContent = 'พูดประโยคนี้ด้วยเสียงปกติ แล้วหยุดเงียบสักครู่ — คำสั่ง' +
+            (cmd === 'on' ? 'เปิดไมค์' : 'ปิดไมค์') + ' ครั้งที่ ' + (done + 1) + ' จาก ' + CALIBRATE_REPEATS;
+          byCalibrateId('Phrase').textContent = cmd === 'on' ? CMD_MIC_ON : CMD_MIC_OFF;
+        } else {
+          byCalibrateId('Text').textContent = '✅ บันทึกแล้ว ลองพูดคำสั่งเปิดหรือปิดเพื่อทดสอบ (ไมค์จะยังไม่เปิดจริง)';
+          byCalibrateId('Phrase').textContent = '';
+        }
+      }
+
+      function onCalibrationUtterance(frames) {
+        const status = byCalibrateId('Status');
+        const cmd = calibration.cmd;
+        if (!cmd) {
+          const heard = VoiceCommand.classify(frames, voiceModel).command;
+          status.textContent = heard === 'on' ? '🎙️ ได้ยิน: เปิดไมค์'
+            : (heard === 'off' ? '🔇 ได้ยิน: ปิดไมค์' : '🤔 ไม่ใช่คำสั่ง หรือฟังไม่ชัด ลองอีกครั้ง');
+          return;
+        }
+        const own = calibration.recordings[cmd];
+        if (own.length && !own.some(function (o) { return VoiceCommand.matches(frames, o); })) {
+          if (++calibration.misses >= 2) {
+            // Perhaps the first recording was the bad one
+            own.length = 0;
+            calibration.misses = 0;
+            status.textContent = '⚠️ เสียงแต่ละรอบไม่ตรงกัน เริ่มคำสั่งนี้ใหม่ พูดในที่เงียบขึ้นเล็กน้อย';
+          } else {
+            status.textContent = '⚠️ ไม่ตรงกับรอบก่อน ลองพูดอีกครั้ง';
+          }
+          renderCalibration();
+          return;
+        }
+        calibration.misses = 0;
+        own.push(frames);
+        status.textContent = '✅ บันทึกครั้งที่ ' + own.length + ' แล้ว';
+        if (own.length === CALIBRATE_REPEATS) {
+          if (cmd === 'on') calibration.cmd = 'off';
+          else finishCalibration();
+        }
+        renderCalibration();
+      }
+
+      function finishCalibration() {
+        calibration.cmd = '';
+        voiceModel = VoiceCommand.train(calibration.recordings);
+        try {
+          localStorage.setItem(voiceStoreKey(), VoiceCommand.pack(calibration.recordings));
+          localStorage.removeItem('servtalk_voice_off');
+        } catch (e) {
+          addLog('⚠️ เบราว์เซอร์ไม่ยอมให้บันทึก ต้อง Calibrate ใหม่เมื่อเปิดหน้านี้อีกครั้ง');
+        }
+        byCalibrateId('DeleteBtn').classList.remove('hidden');
+        setVoiceCommandsEnabled(true);
+        addLog('🎯 Calibrate เสียงเสร็จแล้ว เปิดใช้คำสั่งเสียง');
+      }
+
+      function deleteVoiceProfile() {
+        try { localStorage.removeItem(voiceStoreKey()); } catch (e) {}
+        voiceModel = null;
+        setVoiceCommandsEnabled(false);
+        closeCalibration();
+        addLog('🗑️ ลบเสียงที่บันทึกไว้ในเครื่องนี้แล้ว');
       }
 
       async function onVoiceCloseMicTriggered() {
@@ -2775,15 +2857,12 @@
       async function onWakeWordTriggered() {
         if (!inRoom || isTalking || isSpeakingPrompt) return;
         isSpeakingPrompt = true;
-        stopWakeWordListener();
         ensureAudioContext();
 
         addLog('🗣️ ได้ยินคำสั่ง "' + CMD_MIC_ON + '" → 🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
         speakingStatus.className = 'speaking-status active';
         speakingStatus.textContent = '🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว...';
 
-        // Give mobile/OS audio session 150ms to release SpeechRecognition, then play 2 crisp beeps
-        await new Promise(function (r) { setTimeout(r, 150); });
         await playDoubleBeep(880, 1175);
         isSpeakingPrompt = false;
         if (!inRoom) return;
@@ -2798,10 +2877,6 @@
 
         if (isTalking && isVoiceActivated) {
           startSilenceAutoOffMonitor();
-          // Re-enable voice command listener so user can say the mic-off command while talking
-          if (isWakeWordEnabled) {
-            setTimeout(startWakeWordListener, 500);
-          }
         }
       }
 
@@ -3784,7 +3859,7 @@
         return denoiserReady;
       }
 
-      function createDenoiseNode(ctx, module) {
+      function createDenoiseNode(ctx, module, listen) {
         if (!module) return null;
         try {
           const node = new AudioWorkletNode(ctx, 'denoise', {
@@ -3793,7 +3868,7 @@
             outputChannelCount: [1],
             channelCount: 1,
             channelCountMode: 'explicit',
-            processorOptions: { module: module }
+            processorOptions: { module: module, listen: !!listen }
           });
           node.port.onmessage = function (ev) {
             voiceProbability = ev.data;
@@ -3802,6 +3877,11 @@
         } catch (e) {
           return null;
         }
+      }
+
+      function pauseMic() {
+        if (!micStream || isWakeListening) return; // Still needed to hear commands
+        micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
       }
 
       function isMicStreamUsable() {
@@ -3828,7 +3908,15 @@
         }
       }
 
-      async function openMicStream() {
+      // The talk button and the command listener share one mic
+      function openMicStream() {
+        if (!micOpening) {
+          micOpening = openMicStreamOnce().finally(function () { micOpening = null; });
+        }
+        return micOpening;
+      }
+
+      async function openMicStreamOnce() {
         closeMicStream();
         micStream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -3857,13 +3945,17 @@
         try {
           const devicesChanged = (await listAudioInputs()) !== micDeviceKey;
           if (isMicStreamUsable() && !devicesChanged) return;
+          const wasListening = isWakeListening;
+          if (wasListening) stopWakeWordListener();
           if (!isTalking) {
             closeMicStream(); // The next talk opens the current mic
+            if (wasListening) startWakeWordListener();
             return;
           }
           await openMicStream();
+          if (wasListening) startWakeWordListener();
           if (!isTalking || !micHighPass) {
-            closeMicStream();
+            releaseIdleMic();
             return;
           }
           const ctx = ensureAudioContext();
@@ -3883,7 +3975,6 @@
         if (!inRoom || isTalking) return;
         talkWanted = true;
         if (isMicStarting) return;
-        stopWakeWordListener();
         ensureAudioContext();
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -3909,7 +4000,7 @@
 
           // Released (e.g. to answer the permission prompt) or left the room meanwhile: don't go live
           if (!inRoom || (!talkWanted && !isMicLocked)) {
-            micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+            pauseMic();
             if (inRoom) {
               addLog('✅ ไมค์พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด');
               if (isWakeWordEnabled) setTimeout(startWakeWordListener, 450);
@@ -4128,9 +4219,7 @@
           if (oldNodes[0]) oldNodes[0].port.postMessage('stop');
           if (isTalking) return;
           updateAllPeerTracks();
-          if (micStream) {
-            micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
-          }
+          pauseMic();
         }, GATE_LOOKAHEAD_SEC * 1000 + 40);
         micGateDelay = null;
         micDenoise = null;
@@ -4537,28 +4626,33 @@
           isMicLocked = true;
           lockMicBtn.classList.add('active-danger');
           lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
-          startTalking().then(function () {
-            // Keep listening for the mic-off command while locked mic is active
-            if (isTalking && isWakeWordEnabled) {
-              setTimeout(startWakeWordListener, 500);
-            }
-          });
+          startTalking();
         }
       });
 
       wakeWordBtn.addEventListener('click', function () {
-        isWakeWordEnabled = !isWakeWordEnabled;
-        wakeWordBtn.classList.toggle('active', isWakeWordEnabled);
-        wakeWordBtn.textContent = isWakeWordEnabled ? '🗣️ คำสั่งเสียง: เปิด' : '🗣️ คำสั่งเสียง: ปิด';
+        if (!voiceModel) {
+          openCalibration();
+          return;
+        }
+        setVoiceCommandsEnabled(!isWakeWordEnabled);
+        try {
+          if (isWakeWordEnabled) localStorage.removeItem('servtalk_voice_off');
+          else localStorage.setItem('servtalk_voice_off', '1');
+        } catch (e) {}
         if (isWakeWordEnabled) {
           addLog('👂 เปิดโหมดรอฟังคำสั่งเสียง (เปิด: "' + CMD_MIC_ON + '" / ปิด: "' + CMD_MIC_OFF + '")');
-          if (inRoom && !isTalking) startWakeWordListener();
+          startWakeWordListener();
         } else {
           stopWakeWordListener();
           addLog('🔇 ปิดโหมดคำสั่งเสียง');
         }
-        updateSpeakingUI();
       });
+
+      document.getElementById('calibrateBtn').addEventListener('click', openCalibration);
+      byCalibrateId('RestartBtn').addEventListener('click', openCalibration);
+      byCalibrateId('DeleteBtn').addEventListener('click', deleteVoiceProfile);
+      byCalibrateId('CloseBtn').addEventListener('click', closeCalibration);
 
       muteBtn.addEventListener('click', function () {
         ensureAudioContext();
