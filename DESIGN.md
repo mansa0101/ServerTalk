@@ -28,7 +28,8 @@ Colour never carries a state alone: the label changes too.
 | State | Icon | Label |
 |---|---|---|
 | Closed | Colour drained to grey, cut by a white slash | แตะเพื่อเปิดไมค์ |
-| Open | Cyan to pink glass; the mesh lights up from inside with volume | แตะเพื่อปิดไมค์ |
+| Open, silent | Dark cyan to pink glass, no light | แตะเพื่อปิดไมค์ |
+| Open, speaking | The whole mic lights up and flashes with each syllable, soft voices too. The light hugs the mic's shape and never becomes a ring | แตะเพื่อปิดไมค์ |
 | Held | Same as open | กำลังพูด... |
 | Someone else is talking | Same as closed; the wave turns emerald | กำลังรับฟัง: ชื่อ |
 

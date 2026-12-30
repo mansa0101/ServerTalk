@@ -993,7 +993,7 @@
       height: 100%;
       stroke-linecap: round;
     }
-    /* off: colour drained, cut by a slash. on: full colour with a soft light of its own */
+    /* off: colour drained, cut by a slash. on: full colour */
     .mic-art {
       filter: saturate(0.15) brightness(0.78);
     }
@@ -1008,12 +1008,24 @@
     .ptt-wrap.talking .mic-icon {
       transform: scale(1.06);
     }
+    /* open but silent stays calm, so the light means "it hears you" */
     .ptt-wrap.talking .mic-art {
-      filter: drop-shadow(0 0 9px rgba(140, 100, 255, 0.7));
+      filter: none;
     }
-    /* the mesh lights up from inside as the voice gets louder */
-    .mic-live {
-      opacity: calc(var(--lvl, 0) * 1.7);
+    /* the whole mic lights up on every beat of the voice; the light keeps the mic's own shape */
+    .mic-lit,
+    .mic-live,
+    .mic-glow {
+      opacity: var(--beat, 0);
+    }
+    .mic-glow {
+      overflow: visible;
+    }
+    .mic-glow .near {
+      filter: blur(3px);
+    }
+    .mic-glow .far {
+      filter: blur(9px);
     }
     .ptt-wrap.talking .mic-slash {
       display: none;
@@ -1654,6 +1666,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      .mic-lit, .mic-live, .mic-glow { transition: opacity 0.8s !important; }
       *,
       *::before,
       *::after {
@@ -2005,16 +2018,25 @@
         <div id="pttWrap" class="ptt-wrap">
           <button id="pttBtn" type="button" class="ptt-btn" aria-label="แตะเพื่อเปิดไมค์">
             <span class="mic-icon" aria-hidden="true">
+              <svg class="mic-glow" viewBox="0 0 64 72">
+                <defs><linearGradient id="micAura"><stop offset="0" stop-color="#38e0ff" /><stop offset="0.45" stop-color="#7a70ff" /><stop offset="0.7" stop-color="#b45cff" /><stop offset="1" stop-color="#ff5fb4" /></linearGradient></defs>
+                <rect class="far" x="12" y="0" width="40" height="72" rx="20" fill="url(#micAura)" /><rect class="near" x="14" y="1" width="36" height="70" rx="18" fill="url(#micAura)" />
+              </svg>
               <svg class="mic-art" viewBox="0 0 64 72">
                 <defs>
                   <linearGradient id="micHead"><stop offset="0" stop-color="#a5f6ff" /><stop offset="0.12" stop-color="#35b4ff" /><stop offset="0.42" stop-color="#3730a8" /><stop offset="0.62" stop-color="#4a2aa8" /><stop offset="0.88" stop-color="#c04be8" /><stop offset="1" stop-color="#ffb0de" /></linearGradient>
                   <linearGradient id="micLow"><stop offset="0" stop-color="#9fd8ff" /><stop offset="0.12" stop-color="#3a55c8" /><stop offset="0.45" stop-color="#15123c" /><stop offset="0.65" stop-color="#1d1550" /><stop offset="0.9" stop-color="#7a3ec4" /><stop offset="1" stop-color="#f3b6ff" /></linearGradient>
+                  <linearGradient id="micLit"><stop offset="0" stop-color="#5cf3ff" /><stop offset="0.28" stop-color="#3cb8ff" /><stop offset="0.52" stop-color="#8f84ff" /><stop offset="0.76" stop-color="#d060ff" /><stop offset="1" stop-color="#ff7cc8" /></linearGradient>
+                  <radialGradient id="micCore" gradientUnits="userSpaceOnUse" cx="32" cy="34" r="30" gradientTransform="translate(9.6 0) scale(0.7 1)"><stop offset="0" stop-color="#fff" stop-opacity="0.95" /><stop offset="0.35" stop-color="#f1ecff" stop-opacity="0.6" /><stop offset="1" stop-color="#d9c8ff" stop-opacity="0" /></radialGradient>
                   <linearGradient id="micShine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
                 </defs>
                 <path fill="url(#micHead)" d="M15 41V19a17 17 0 0 1 34 0v22z" />
                 <path fill="#07061c" fill-opacity="0.6" d="M22.65 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0" />
+                <path class="mic-lit" fill="url(#micLit)" d="M15 41V19a17 17 0 0 1 34 0v22z" />
                 <path class="mic-live" fill="#fff" d="M22.65 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0" />
                 <path fill="url(#micLow)" d="M15 44h34v9a17 17 0 0 1-34 0z" />
+                <path class="mic-lit" fill="url(#micLit)" d="M15 44h34v9a17 17 0 0 1-34 0z" />
+                <rect class="mic-lit" x="15" y="2" width="34" height="68" rx="17" fill="url(#micCore)" />
                 <rect x="13.8" y="40.6" width="36.4" height="3.6" rx="1.8" fill="#e6fdff" />
                 <path fill="url(#micShine)" d="M19 22c0-9 5-15.5 12-16.5-5 4-7.5 9.5-7.5 17z" />
                 <path d="M19.5 50v3.5a12.5 12.5 0 0 0 4.5 9.3" stroke="#fff" stroke-opacity="0.65" stroke-width="1.5" fill="none" />
@@ -3771,7 +3793,8 @@
         const BAND_LOUD_DB = -30;  // This and above draws at full height
         const rawBands = new Float32Array(BANDS);
         const bandLevel = new Float32Array(BANDS);
-        let shownLevel = '';
+        let shownBeat = '', beat = 0, beatPeak = 0;
+        const waveSamples = new Float32Array(2048);
 
         function readMicBands() {
           micAnalyser.getFloatFrequencyData(micFreqData);
@@ -3949,11 +3972,22 @@
             }
           }
 
-          // The mic icon follows the loudest pitch of the moment
-          const lvl = isTalking ? Math.max(0, Math.max.apply(null, bandLevel) - 0.05) / 0.95 : 0;
-          if (lvl.toFixed(2) !== shownLevel) {
-            shownLevel = lvl.toFixed(2);
-            pttBtn.style.setProperty('--lvl', shownLevel);
+          // The mic flashes with each syllable, measured against how loud this person has just been,
+          // so a soft voice pulses too. The noise gate keeps it dark when nobody speaks.
+          let loud = 0;
+          if (isTalking && micAnalyser && micFreqData && gateOpen) {
+            micAnalyser.getFloatTimeDomainData(waveSamples);
+            // The newest 20 ms or so: long enough for a deep voice, short enough to see the gaps
+            for (let i = 1024; i < 2048; i++) loud += waveSamples[i] * waveSamples[i];
+            loud = Math.sqrt(loud / 1024);
+          }
+          beatPeak = Math.max(loud, beatPeak * Math.exp(-dt / 1.5));
+          const strength = Math.max(0, Math.min(1, (20 * Math.log10(beatPeak + 1e-6) + 55) / 35)); // -55 dB faint, -20 dB loud
+          const hit = loud > 0 ? Math.pow(Math.min(1, loud / (beatPeak * 0.8)), 2) * (0.5 + 0.5 * strength) : 0;
+          beat += (hit - beat) * (1 - Math.exp(-dt / (hit > beat ? 0.02 : 0.055)));
+          if (beat.toFixed(2) !== shownBeat) {
+            shownBeat = beat.toFixed(2);
+            pttBtn.style.setProperty('--beat', shownBeat);
           }
 
           let sL = 0, sM = 0, sH = 0;
