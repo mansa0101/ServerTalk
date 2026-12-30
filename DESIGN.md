@@ -21,15 +21,15 @@ Dark only. All colours come from the wave drawn on `#waveCanvas`; do not add oth
 Colour never carries a state alone: the label changes too.
 
 ## Mic
-- Transparent glass with a gradient ring. Nothing solid may sit between the eye and the wave.
+- The icon alone, over the wave. No ring, disc, glow or dark patch around it in any state. The tap area is large but invisible.
 - One tap opens the mic, the next tap closes it. Holding it (300ms or more) is hold-to-talk.
 
-| State | Ring | Label |
+| State | Icon | Label |
 |---|---|---|
-| Closed | Thin | แตะเพื่อเปิดไมค์ |
-| Open | Thick, pink glow | แตะเพื่อปิดไมค์ |
-| Held | Thick, pink glow | กำลังพูด... |
-| Someone else is talking | Emerald | กำลังรับฟัง: ชื่อ |
+| Closed | Outline with a slash | แตะเพื่อเปิดไมค์ |
+| Open | Solid pink to violet, larger | แตะเพื่อปิดไมค์ |
+| Held | Solid pink to violet, larger | กำลังพูด... |
+| Someone else is talking | Outline with a slash; the wave turns emerald | กำลังรับฟัง: ชื่อ |
 
 ## One hand
 - In the voice room every control is in the lower half: join requests, mic, leave, settings, speaker.
