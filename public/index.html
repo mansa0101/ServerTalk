@@ -926,6 +926,34 @@
       font-size: 13px;
       color: var(--muted);
     }
+
+    /* Microphone help dialog */
+    .mic-help {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(2, 6, 23, 0.78);
+    }
+    .mic-help.hidden { display: none; }
+    .mic-help-card {
+      width: 100%;
+      max-width: 380px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px 20px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .mic-help-card h2 { margin: 0 0 8px; font-size: 18px; }
+    .mic-help-card p { margin: 0; font-size: 14px; line-height: 1.6; }
+    .mic-help-card ol { margin: 10px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.7; }
+    .mic-help-card button { width: 100%; margin-top: 12px; }
+    .mic-help-detail { margin-top: 12px !important; font-size: 11px !important; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -1271,6 +1299,19 @@
 
   <div id="remoteAudioContainer" style="display:none;"></div>
 
+  <div id="micHelp" class="mic-help hidden" role="dialog" aria-modal="true" aria-labelledby="micHelpTitle">
+    <div class="mic-help-card">
+      <h2 id="micHelpTitle"></h2>
+      <p id="micHelpText"></p>
+      <ol id="micHelpSteps"></ol>
+      <button id="micHelpOpenBtn" class="btn-primary" type="button">🌐 เปิดในเบราว์เซอร์</button>
+      <button id="micHelpRetryBtn" class="btn-primary" type="button">🎙️ ลองเปิดไมค์อีกครั้ง</button>
+      <button id="micHelpCopyBtn" class="btn-secondary" type="button">📋 คัดลอกลิงก์</button>
+      <button id="micHelpCloseBtn" class="btn-ghost" type="button">ปิด</button>
+      <p id="micHelpDetail" class="mic-help-detail"></p>
+    </div>
+  </div>
+
   <script>
     (function () {
       'use strict';
@@ -1279,6 +1320,38 @@
       const urlParams = new URLSearchParams(window.location.search);
       const GAS_API_URL = urlParams.get('api') ||
         'https://script.google.com/macros/s/AKfycbyTahjbdxL_czLmlEMvUjl9aXXgyQEsE9wOMjGvKSzXo3hGVnhUizJI5h9QBq1yeav67g/exec';
+
+      // ==================== In-App Browser Handling ====================
+      // Browsers embedded in chat/social apps can refuse the microphone without ever asking the user.
+      const UA = navigator.userAgent || '';
+      const IS_ANDROID = /Android/i.test(UA);
+      const IS_LINE = /\bLine\/\d/i.test(UA);
+      const IS_IN_APP_BROWSER = IS_LINE ||
+        /FBAN|FBAV|FB_IAB|Instagram|KAKAOTALK|MicroMessenger|BytedanceWebview|musical_ly/i.test(UA) ||
+        /; wv\)/.test(UA) ||
+        (/iPhone|iPad|iPod/.test(UA) && !/Safari\//.test(UA));
+      const TRIED_EXTERNAL = urlParams.get('openExternalBrowser') === '1';
+
+      // LINE opens any URL carrying openExternalBrowser=1 in the phone's own browser.
+      function getExternalUrl(room) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('openExternalBrowser', '1');
+        if (room) url.searchParams.set('room', room); // preselects the room after login
+        return url.href;
+      }
+
+      // Returns '' when this app offers no way to leave its browser from a page.
+      function getOpenInBrowserHref(room) {
+        if (IS_LINE && !TRIED_EXTERNAL) return getExternalUrl(room);
+        if (!IS_ANDROID) return '';
+        const url = new URL(getExternalUrl(room));
+        return 'intent://' + url.host + url.pathname + url.search +
+          '#Intent;scheme=' + url.protocol.replace(':', '') +
+          ';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end';
+      }
+
+      // Leave LINE before login, so the user signs in only once. The parameter prevents a loop.
+      if (IS_LINE && !TRIED_EXTERNAL) window.location.replace(getExternalUrl());
 
       const TARGET_SAMPLE_RATE = 8000;
       const CHUNK_DURATION_MS = 300;      // Faster 300ms chunks for low-latency relay
@@ -3469,17 +3542,127 @@
         }
       }
 
+      // ==================== Microphone Help Dialog ====================
+      function showMicHelp(errName, detail) {
+        const byId = function (id) { return document.getElementById(id); };
+        const blocked = !errName || errName === 'NotAllowedError' || errName === 'SecurityError';
+        const inApp = IS_IN_APP_BROWSER && blocked;
+        const openHref = inApp ? getOpenInBrowserHref(roomId) : '';
+        let title = 'เปิดไมโครโฟนไม่ได้';
+        let text = '';
+        let steps = [];
+
+        if (inApp) {
+          title = 'ต้องเปิดในเบราว์เซอร์จึงจะใช้ไมค์ได้';
+          text = 'ตอนนี้หน้านี้เปิดอยู่ในแอป' + (IS_LINE ? ' LINE' : 'อื่น') + ' ซึ่งไม่ให้สิทธิ์ใช้ไมโครโฟน';
+          steps = [
+            openHref ? 'กด "เปิดในเบราว์เซอร์" ด้านล่าง' : 'กด "คัดลอกลิงก์" ด้านล่าง',
+            openHref ? 'ถ้าไม่เปิด ให้กด "คัดลอกลิงก์" แล้ววางใน Chrome หรือ Safari' : 'เปิด Chrome หรือ Safari แล้ววางลิงก์',
+            'เข้าสู่ระบบ เข้าห้อง แล้วกด "อนุญาต" เมื่อระบบถามเรื่องไมโครโฟน'
+          ];
+        } else if (errName === 'NotFoundError') {
+          text = 'ไม่พบไมโครโฟนในเครื่องนี้ กรุณาเชื่อมต่อไมโครโฟนแล้วลองใหม่';
+        } else if (errName === 'NotReadableError' || errName === 'AbortError') {
+          text = 'ไมโครโฟนอาจถูกแอปอื่นใช้อยู่ กรุณาวางสายหรือปิดแอปที่ใช้ไมค์ แล้วลองใหม่';
+        } else if (!errName) {
+          text = 'เบราว์เซอร์นี้ใช้ไมโครโฟนกับหน้านี้ไม่ได้ กรุณาเปิดลิงก์ https ใน Chrome หรือ Safari';
+        } else if (blocked) {
+          text = 'เบราว์เซอร์ถูกปิดสิทธิ์ไมโครโฟนไว้ เปิดได้ดังนี้';
+          steps = [
+            'กดไอคอนข้างที่อยู่เว็บ แล้วเปิดสิทธิ์ "ไมโครโฟน" ให้เว็บนี้',
+            'ถ้ายังไม่ได้ ไปที่ การตั้งค่าเครื่อง > แอป > เบราว์เซอร์ที่ใช้ > สิทธิ์ > ไมโครโฟน แล้วเลือกอนุญาต',
+            'กลับมาหน้านี้ แล้วลองเปิดไมค์อีกครั้ง'
+          ];
+        } else {
+          text = 'เกิดปัญหาขณะเปิดไมโครโฟน กรุณาลองใหม่อีกครั้ง';
+        }
+
+        byId('micHelpTitle').textContent = title;
+        byId('micHelpText').textContent = text;
+        const list = byId('micHelpSteps');
+        list.textContent = '';
+        steps.forEach(function (step) {
+          const li = document.createElement('li');
+          li.textContent = step;
+          list.appendChild(li);
+        });
+        list.classList.toggle('hidden', steps.length === 0);
+        byId('micHelpDetail').textContent = detail ? 'รายละเอียด: ' + detail : '';
+        byId('micHelpOpenBtn').classList.toggle('hidden', !openHref);
+        byId('micHelpRetryBtn').classList.toggle('hidden', inApp || !errName);
+        byId('micHelpCopyBtn').classList.toggle('hidden', !inApp && !!errName);
+        byId('micHelpCopyBtn').textContent = '📋 คัดลอกลิงก์';
+        byId('micHelp').classList.remove('hidden');
+      }
+
+      function hideMicHelp() {
+        document.getElementById('micHelp').classList.add('hidden');
+      }
+
+      async function copyExternalUrl() {
+        const link = getExternalUrl(roomId);
+        try {
+          await navigator.clipboard.writeText(link);
+          return true;
+        } catch (e) {}
+        const box = document.createElement('textarea');
+        box.value = link;
+        box.style.position = 'fixed';
+        box.style.opacity = '0';
+        document.body.appendChild(box);
+        box.select();
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch (e) {}
+        box.remove();
+        return copied;
+      }
+
+      document.getElementById('micHelpCloseBtn').addEventListener('click', hideMicHelp);
+      document.getElementById('micHelpOpenBtn').addEventListener('click', function () {
+        window.location.href = getOpenInBrowserHref(roomId);
+      });
+      document.getElementById('micHelpCopyBtn').addEventListener('click', async function () {
+        const copied = await copyExternalUrl();
+        this.textContent = copied ? '✅ คัดลอกแล้ว' : 'คัดลอกไม่ได้: ' + getExternalUrl(roomId);
+      });
+      document.getElementById('micHelpRetryBtn').addEventListener('click', async function () {
+        hideMicHelp();
+        // Only asks for permission; the user then holds the mic button as usual.
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          addLog('✅ ไมค์พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด');
+        } catch (err) {
+          showMicHelp(err.name || 'Error', err.name + ': ' + err.message);
+        }
+      });
+
       // ==================== Microphone Capture ====================
+      let talkWanted = false;     // Cleared if the button is released before the mic is ready
+      let isMicStarting = false;
+
+      function resetTalkMode() {
+        isMicLocked = false;
+        isVoiceActivated = false;
+        lockMicBtn.classList.remove('active-danger');
+        lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
+      }
+
       async function startTalking() {
         if (!inRoom || isTalking) return;
+        talkWanted = true;
+        if (isMicStarting) return;
         stopWakeWordListener();
         ensureAudioContext();
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          alert('เบราว์เซอร์นี้ต้องเปิดผ่าน HTTPS หรือ localhost จึงจะใช้ไมโครโฟนได้');
+          resetTalkMode();
+          updateSpeakingUI();
+          showMicHelp('', '');
           return;
         }
 
+        isMicStarting = true;
         try {
           if (!micStream) {
             micStream = await navigator.mediaDevices.getUserMedia({
@@ -3498,6 +3681,16 @@
           const ctx = ensureAudioContext();
           if (ctx.state === 'suspended') await ctx.resume();
           markAudioUnlocked();
+
+          // Released (e.g. to answer the permission prompt) or left the room meanwhile: don't go live
+          if (!inRoom || (!talkWanted && !isMicLocked)) {
+            micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+            if (inRoom) {
+              addLog('✅ ไมค์พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด');
+              if (isWakeWordEnabled) setTimeout(startWakeWordListener, 450);
+            }
+            return;
+          }
 
           // Layer 1 Anti-Echo: Mute local speaker while holding mic (Half-Duplex PTT)
           if (unmuteAfterTalkTimer) {
@@ -3656,12 +3849,13 @@
           }, CHUNK_DURATION_MS);
         } catch (err) {
           isTalking = false;
-          isMicLocked = false;
-          lockMicBtn.classList.remove('active-danger');
+          resetTalkMode();
           updateSpeakingUI();
           const detail = (err && err.name ? err.name + ': ' : '') + (err && err.message ? err.message : err);
           addLog('❌ ไม่สามารถเปิดไมค์ (' + detail + ')');
-          alert('ไม่สามารถเปิดไมโครโฟนได้ (' + detail + ')\nกรุณาอนุญาตสิทธิ์ไมโครโฟนในเบราว์เซอร์');
+          showMicHelp((err && err.name) || 'Error', detail);
+        } finally {
+          isMicStarting = false;
         }
       }
 
@@ -3992,6 +4186,7 @@
       });
 
       function handlePointerEnd(e) {
+        talkWanted = false;
         if (isMicLocked) return;
         if (isTalking) {
           e.preventDefault();
@@ -4014,6 +4209,7 @@
       document.addEventListener('keyup', function (e) {
         if (!inRoom) return;
         if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') {
+          talkWanted = false;
           if (!isMicLocked && isTalking) {
             e.preventDefault();
             stopTalking();
