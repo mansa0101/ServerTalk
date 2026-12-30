@@ -2240,7 +2240,6 @@
       let gateOpen = false;
       let waveRafId = null;
       let waveEnergy = 0;
-      let currentMicRms = 0;
       let recordedSamples = [];
       let chunkHasVoice = false;
       let isFirstChunkOfTurn = true;
@@ -3715,8 +3714,54 @@
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
 
-        const FFT_BINS = 32;
-        const smoothSpectrum = new Float32Array(FFT_BINS);
+        // Left to right is pitch, low to high, over the range of human speech. Steps are even
+        // by octave, the way we hear, so a deep voice and an "s" land far apart.
+        const VOICE_LOW_HZ = 80;
+        const VOICE_HIGH_HZ = 8000;
+        const BANDS = 48;
+        const BAND_QUIET_DB = -78; // This and below draws flat
+        const BAND_LOUD_DB = -30;  // This and above draws at full height
+        const rawBands = new Float32Array(BANDS);
+        const bandLevel = new Float32Array(BANDS);
+
+        function readMicBands() {
+          micAnalyser.getFloatFrequencyData(micFreqData);
+          const hzPerBin = audioCtx.sampleRate / micAnalyser.fftSize;
+          for (let b = 0; b < BANDS; b++) {
+            const f0 = VOICE_LOW_HZ * Math.pow(VOICE_HIGH_HZ / VOICE_LOW_HZ, b / BANDS);
+            const f1 = VOICE_LOW_HZ * Math.pow(VOICE_HIGH_HZ / VOICE_LOW_HZ, (b + 1) / BANDS);
+            const first = Math.round(f0 / hzPerBin);
+            const last = Math.min(micFreqData.length - 1, Math.max(first, Math.round(f1 / hzPerBin)));
+            let db = -200;
+            for (let i = first; i <= last; i++) db = Math.max(db, micFreqData[i]);
+            // Speech carries less energy the higher it goes; lift the top so it is visible too
+            db += 3 * Math.max(0, Math.log2(f0 / 500));
+            const v = Math.max(0, Math.min(1, (db - BAND_QUIET_DB) / (BAND_LOUD_DB - BAND_QUIET_DB)));
+            rawBands[b] = gateOpen ? v * v : 0;
+          }
+          for (let b = 0; b < BANDS; b++) {
+            // Round each peak off into a hill instead of a one-dot spike
+            let v = 0;
+            for (let d = -3; d <= 3; d++) {
+              v = Math.max(v, (rawBands[b + d] || 0) * (1 - Math.abs(d) * 0.26));
+            }
+            v = Math.max(0.05, v);
+            bandLevel[b] += (v - bandLevel[b]) * (v > bandLevel[b] ? 0.5 : 0.16);
+          }
+        }
+
+        function levelAt(nx) {
+          const p = Math.max(0, Math.min(BANDS - 1, nx * BANDS - 0.5));
+          const i = Math.floor(p);
+          return bandLevel[i] + ((bandLevel[i + 1] || bandLevel[i]) - bandLevel[i]) * (p - i);
+        }
+
+        // Fades only the very ends, so the lowest and highest voices keep their height
+        function edgeFade(nx) {
+          const e = Math.min(1, Math.min(nx, 1 - nx) / 0.07);
+          return e * e * (3 - 2 * e);
+        }
+
         let smoothLow = 0.06;
         let smoothMid = 0.05;
         let smoothHigh = 0.04;
@@ -3754,7 +3799,7 @@
           return Math.max(8, Math.min(ch * 0.375, ch / 2 - 18));
         }
 
-        function drawParticleRibbon(cfg, dotSteps, padX, drawW, midY, maxAmp, activeScale, isReceiving) {
+        function drawParticleRibbon(cfg, dotSteps, padX, drawW, midY, isReceiving) {
           const halfLimit = waveLimit();
 
           // Subtle soft gossamer guide thread behind the glowing dots
@@ -3769,8 +3814,18 @@
             const normK = (k / Math.max(1, cfg.strands - 1)) - 0.5;
             const centerW = 1 - Math.abs(normK) * 1.25;
             const pShift = normK * cfg.twist;
-            const ySpread = normK * cfg.spread;
-            const ampMod = (0.52 + (1 - Math.abs(normK)) * 0.65) * activeScale;
+            const ySpread = normK * cfg.spread * Math.min(1, ch / 190);
+            const ampMod = 1.45 - Math.abs(normK) * 0.8;
+
+            // Height at one point: how loud that pitch is now, never past waveLimit()
+            const heightAt = function (nx, level, drift) {
+              const w = 0.5 * Math.sin(nx * Math.PI * cfg.f1 + phase * cfg.s1 + pShift)
+                + 0.3 * Math.cos(nx * Math.PI * cfg.f2 + phase * cfg.s2 - pShift * 1.45)
+                + 0.2 * Math.sin(nx * Math.PI * cfg.f3 + phase * cfg.s3 + pShift * 0.85);
+              const twistPinch = Math.sin(nx * Math.PI * cfg.pinchFreq + phase * cfg.pinchSpeed);
+              const rawDy = (w * ampMod * level * halfLimit + ySpread * twistPinch * (0.3 + level) + drift) * edgeFade(nx);
+              return Math.tanh(rawDy / halfLimit) * halfLimit;
+            };
 
             // Faint silky guide curve on middle strands for cohesion
             if (k % 2 === 0) {
@@ -3778,17 +3833,7 @@
               for (let i = 0; i <= dotSteps; i++) {
                 const nx = i / dotSteps;
                 const x = padX + nx * drawW;
-                const env = Math.pow(Math.sin(nx * Math.PI), 1.55);
-                const sym = 1 - Math.abs(nx * 2 - 1);
-                const binIdx = Math.min(FFT_BINS - 1, Math.floor((1 - sym) * (FFT_BINS - 1)));
-                const localSpec = smoothSpectrum[binIdx];
-
-                const w1 = Math.sin(nx * Math.PI * cfg.f1 + phase * cfg.s1 + pShift) * (0.48 + smoothLow * 0.65 + localSpec * 0.55);
-                const w2 = Math.cos(nx * Math.PI * cfg.f2 + phase * cfg.s2 - pShift * 1.45) * (0.34 + smoothMid * 0.55 + localSpec * 0.45);
-                const w3 = Math.sin(nx * Math.PI * cfg.f3 + phase * cfg.s3 + pShift * 0.85) * (0.20 + smoothHigh * 0.45 + localSpec * 0.3);
-                const twistPinch = Math.sin(nx * Math.PI * cfg.pinchFreq + phase * cfg.pinchSpeed);
-                const rawDy = ((w1 + w2 + w3) * maxAmp * ampMod + ySpread * twistPinch * (0.55 + waveEnergy * 0.9)) * env;
-                const y = midY + Math.tanh(rawDy / halfLimit) * halfLimit;
+                const y = midY + heightAt(nx, levelAt(nx), 0);
 
                 if (i === 0) ctx.moveTo(x, y);
                 else ctx.lineTo(x, y);
@@ -3800,23 +3845,12 @@
             // Soft glowing dreamy particle dots along the wave strand
             for (let i = 1; i < dotSteps; i++) {
               const nx = i / dotSteps;
-              const env = Math.pow(Math.sin(nx * Math.PI), 1.55);
-              if (env < 0.04) continue;
-
+              const env = edgeFade(nx);
               const x = padX + nx * drawW;
-              const sym = 1 - Math.abs(nx * 2 - 1);
-              const binIdx = Math.min(FFT_BINS - 1, Math.floor((1 - sym) * (FFT_BINS - 1)));
-              const localSpec = smoothSpectrum[binIdx];
-
-              const w1 = Math.sin(nx * Math.PI * cfg.f1 + phase * cfg.s1 + pShift) * (0.48 + smoothLow * 0.65 + localSpec * 0.55);
-              const w2 = Math.cos(nx * Math.PI * cfg.f2 + phase * cfg.s2 - pShift * 1.45) * (0.34 + smoothMid * 0.55 + localSpec * 0.45);
-              const w3 = Math.sin(nx * Math.PI * cfg.f3 + phase * cfg.s3 + pShift * 0.85) * (0.20 + smoothHigh * 0.45 + localSpec * 0.3);
-              const twistPinch = Math.sin(nx * Math.PI * cfg.pinchFreq + phase * cfg.pinchSpeed);
+              const localSpec = levelAt(nx);
               // Gentle organic dreamy scatter on outer strands
-              const driftY = Math.sin(i * 1.7 + k * 2.3 + phase * 1.4) * (1.2 + waveEnergy * 2.4) * Math.abs(normK);
-              const rawDy = ((w1 + w2 + w3) * maxAmp * ampMod + ySpread * twistPinch * (0.55 + waveEnergy * 0.9) + driftY) * env;
-              const clampedDy = Math.tanh(rawDy / halfLimit) * halfLimit;
-              const y = midY + clampedDy;
+              const driftY = Math.sin(i * 1.7 + k * 2.3 + phase * 1.4) * (1.2 + localSpec * 2.4) * Math.abs(normK);
+              const y = midY + heightAt(nx, localSpec, driftY);
 
               // Pick sprite color smoothly along horizontal position & strand
               let sprite;
@@ -3831,7 +3865,7 @@
               }
 
               const pulse = 0.78 + 0.35 * Math.sin(i * 0.6 + k * 1.1 + phase * 2.2);
-              const dotSize = cfg.dotSize * (0.55 + env * 0.7 + localSpec * 0.55 + waveEnergy * 0.35) * pulse;
+              const dotSize = cfg.dotSize * (0.45 + env * 0.4 + localSpec * 1.1) * pulse;
               ctx.globalAlpha = Math.min(0.95, cfg.dotAlpha * centerW * (0.35 + env * 0.75) * (0.75 + localSpec * 0.45));
               ctx.drawImage(sprite, x - dotSize / 2, y - dotSize / 2, dotSize, dotSize);
             }
@@ -3853,49 +3887,28 @@
           const isReceiving = !isTalking && pttWrap.classList.contains('receiving');
           const t = nowMs * 0.001;
 
-          let targetLow = 0.07;
-          let targetMid = 0.06;
-          let targetHigh = 0.05;
-
-          if (isTalking) {
-            if (micAnalyser && micFreqData) {
-              micAnalyser.getByteFrequencyData(micFreqData);
-              let sL = 0, sM = 0, sH = 0;
-              for (let i = 0; i < FFT_BINS; i++) {
-                const v = Math.min(1, ((micFreqData[i + 1] || 0) / 255) * 1.45 + currentMicRms * 1.5);
-                smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.28;
-              }
-              for (let i = 0; i < 6; i++) sL += smoothSpectrum[i];
-              for (let i = 6; i < 18; i++) sM += smoothSpectrum[i];
-              for (let i = 18; i < FFT_BINS; i++) sH += smoothSpectrum[i];
-              targetLow = Math.min(1, sL / 6);
-              targetMid = Math.min(1, sM / 12);
-              targetHigh = Math.min(1, sH / (FFT_BINS - 18));
-            } else {
-              const e = Math.min(1, 0.18 + currentMicRms * 5.0);
-              targetLow = e; targetMid = e * 0.85; targetHigh = e * 0.7;
-              for (let i = 0; i < FFT_BINS; i++) {
-                smoothSpectrum[i] += (e - smoothSpectrum[i]) * 0.25;
-              }
-            }
-          } else if (isReceiving) {
-            for (let i = 0; i < FFT_BINS; i++) {
-              const v = 0.22 + 0.45 * Math.abs(Math.sin(i * 0.42 + t * 5.6) * Math.cos(i * 0.21 - t * 3.3));
-              smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.22;
-            }
-            targetLow = 0.45 + 0.25 * Math.abs(Math.sin(t * 4.8));
-            targetMid = 0.40 + 0.24 * Math.abs(Math.cos(t * 6.4));
-            targetHigh = 0.32 + 0.22 * Math.abs(Math.sin(t * 8.1));
+          if (isTalking && micAnalyser && micFreqData) {
+            readMicBands();
           } else {
-            for (let i = 0; i < FFT_BINS; i++) {
-              const v = 0.05 + 0.07 * Math.abs(Math.sin(i * 0.3 + t * 1.9));
-              smoothSpectrum[i] += (v - smoothSpectrum[i]) * 0.14;
+            for (let b = 0; b < BANDS; b++) {
+              const nx = (b + 0.5) / BANDS;
+              // Someone else's voice arrives without its pitch, so this motion only says "listening"
+              const v = isReceiving
+                ? (0.2 + 0.5 * Math.abs(Math.sin(b * 0.28 + t * 5.6) * Math.cos(b * 0.14 - t * 3.3))) * Math.sin(nx * Math.PI)
+                : 0.05 + 0.05 * Math.abs(Math.sin(b * 0.2 + t * 1.9));
+              bandLevel[b] += (v - bandLevel[b]) * 0.16;
             }
           }
 
-          smoothLow += (targetLow - smoothLow) * 0.24;
-          smoothMid += (targetMid - smoothMid) * 0.24;
-          smoothHigh += (targetHigh - smoothHigh) * 0.24;
+          let sL = 0, sM = 0, sH = 0;
+          for (let b = 0; b < BANDS; b++) {
+            if (b < BANDS / 3) sL += bandLevel[b];
+            else if (b < BANDS * 2 / 3) sM += bandLevel[b];
+            else sH += bandLevel[b];
+          }
+          smoothLow = sL / (BANDS / 3);
+          smoothMid = sM / (BANDS / 3);
+          smoothHigh = sH / (BANDS / 3);
           waveEnergy = (smoothLow + smoothMid + smoothHigh) / 3;
 
           phase += dt * (2.0 + waveEnergy * 4.8);
@@ -3903,8 +3916,6 @@
           const midY = ch * 0.5;
           const padX = 12;
           const drawW = cw - padX * 2;
-          const maxAmp = ch * 0.17;
-          const activeScale = isTalking ? (0.35 + waveEnergy * 0.85) : (isReceiving ? (0.3 + waveEnergy * 0.72) : 0.18);
 
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -3922,7 +3933,7 @@
             twist: 2.1 + smoothMid * 1.2,
             spread: 15,
             pinchFreq: 3.5, pinchSpeed: 1.4
-          }, 46, padX, drawW, midY, maxAmp, activeScale, isReceiving);
+          }, 46, padX, drawW, midY, isReceiving);
 
           // Soft dreamy particle ribbon 2: Primary luminous Cyan -> Indigo -> Violet stardust wave
           drawParticleRibbon({
@@ -3937,7 +3948,7 @@
             twist: 2.4 + smoothLow * 1.3,
             spread: 13,
             pinchFreq: 4.2, pinchSpeed: -1.7
-          }, 54, padX, drawW, midY, maxAmp, activeScale, isReceiving);
+          }, 54, padX, drawW, midY, isReceiving);
 
           // Floating dreamy ambient bokeh dust around the wave
           const mistCount = 26;
@@ -3946,14 +3957,15 @@
             const nx = ((s / mistCount) + t * (0.04 + (s % 4) * 0.018)) % 1;
             const env = Math.pow(Math.sin(nx * Math.PI), 1.4);
             const x = padX + nx * drawW;
-            const rawDy = (Math.sin(nx * Math.PI * 7.2 - phase * 1.3 + s * 1.9) * maxAmp * activeScale * 1.35)
-                        + Math.cos(t * 1.8 + s * 2.7) * 14;
+            const level = levelAt(nx);
+            const rawDy = Math.sin(nx * Math.PI * 7.2 - phase * 1.3 + s * 1.9) * level * halfLimit
+                        + Math.cos(t * 1.8 + s * 2.7) * (6 + level * 8);
             const y = midY + Math.tanh(rawDy / halfLimit) * halfLimit;
-            const dSize = (10 + (s % 4) * 5) * (0.7 + waveEnergy * 0.55);
+            const dSize = (10 + (s % 4) * 5) * (0.7 + level * 0.55);
             const sp = isReceiving
               ? (s % 2 === 0 ? glowSprites.emerald : glowSprites.cyan)
               : (s % 3 === 0 ? glowSprites.cyan : (s % 3 === 1 ? glowSprites.violet : glowSprites.pink));
-            ctx.globalAlpha = env * (0.28 + waveEnergy * 0.55);
+            ctx.globalAlpha = env * (0.28 + level * 0.55);
             ctx.drawImage(sp, x - dSize / 2, y - dSize / 2, dSize, dSize);
           }
 
@@ -3968,7 +3980,6 @@
           cancelAnimationFrame(waveRafId);
           waveRafId = null;
         }
-        currentMicRms = 0;
       }
 
       // ==================== AudioContext & Silent Track ====================
@@ -4876,9 +4887,9 @@
           micProcessedDest = ctx.createMediaStreamDestination();
 
           micAnalyser = ctx.createAnalyser();
-          micAnalyser.fftSize = 128;
-          micAnalyser.smoothingTimeConstant = 0.72;
-          micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
+          micAnalyser.fftSize = 2048; // About 23 Hz per bin, enough to tell a deep voice from a high one
+          micAnalyser.smoothingTimeConstant = 0.5;
+          micFreqData = new Float32Array(micAnalyser.frequencyBinCount);
 
           micProcessor = ctx.createScriptProcessor(2048, 1, 1);
           micSinkGain = ctx.createGain();
@@ -4893,7 +4904,6 @@
               sum += input[i] * input[i];
             }
             const rms = Math.sqrt(sum / (input.length / 4));
-            currentMicRms = rms;
 
             // Adaptive Noise Gate (opens smoothly on voice, holds GATE_HOLD_MS, closes smoothly to 0 on silence)
             const nowMs = Date.now();
@@ -4943,13 +4953,16 @@
             if (recentRawBlocks.length > 2) recentRawBlocks.shift();
           };
 
-          // Connect DSP chain: Mic -> Filters -> Compressor -> Processor (for gate detector) & GateGain -> Analyser + P2P Output
+          // Connect DSP chain: Mic -> Filters -> Compressor -> Processor (for gate detector) & GateGain -> P2P Output
           if (micDenoise) {
             micSource.connect(micDenoise);
             micDenoise.connect(micHighPass);
           } else {
             micSource.connect(micHighPass);
           }
+          // The wave shows the voice before the filters cut its lows and highs and the compressor
+          // evens out its volume. It only looks: nothing here changes what is sent.
+          (micDenoise || micSource).connect(micAnalyser);
           micHighPass.connect(micHighPass2);
           micHighPass2.connect(micLowPass);
           micLowPass.connect(micPresenceEq);
@@ -4960,12 +4973,11 @@
           micProcessor.connect(micSinkGain);
           micSinkGain.connect(ctx.destination);
 
-          // Gated clean voice output -> WebRTC P2P & Visualizer Analyser
+          // Gated clean voice output -> WebRTC P2P
           micGateDelay = ctx.createDelay(1);
           micGateDelay.delayTime.value = GATE_LOOKAHEAD_SEC;
           micCompressor.connect(micGateDelay);
           micGateDelay.connect(micGateGain);
-          micGateGain.connect(micAnalyser);
           micGateGain.connect(micProcessedDest);
 
           // Switch all WebRTC P2P peers to the clean, noise-gated track!
@@ -5021,7 +5033,6 @@
         micGateGain = null;
         micProcessedDest = null;
         micFreqData = null;
-        currentMicRms = 0;
         gateOpen = false;
         micCompressor = null;
         micPresenceEq = null;

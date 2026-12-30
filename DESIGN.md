@@ -22,6 +22,7 @@ Colour never carries a state alone: the label changes too.
 
 ## Mic
 - The wave has its own space above the mic. However loud the voice, it never rises above the status text or drops to the mic. The mic is the icon alone: no ring, disc, glow or dark patch in any state. The tap area is large but invisible.
+- While the mic is open the wave is a live spectrum of the voice: left is low pitch, right is high (80 Hz to 8 kHz, even steps per octave), height is volume. Quiet and silence stay flat.
 - One tap opens the mic, the next tap closes it. Holding it (300ms or more) is hold-to-talk.
 
 | State | Icon | Label |
