@@ -1,8 +1,8 @@
 /**
  * ServTalk - Google Apps Script Live Voice Push-to-Talk & User Auth Server
  *
- * - User Accounts (Salted SHA-256 passwords + Master role): Google Sheets (auto-created 'ServTalk_Users_DB')
- * - 6-Digit Email PIN Verification (Register & Reset Password): MailApp + CacheService
+ * - User Accounts (6-digit login PIN stored as salted SHA-256 + Master role): Google Sheets (auto-created 'ServTalk_Users_DB')
+ * - 6-Digit Email Code Verification (Register & Reset Password): MailApp + CacheService
  * - Persistent Room Registry & Creator Approval: PropertiesService + CacheService
  * - Low-Latency Audio Relay, Presence & WebRTC Signaling: CacheService + LockService
  */
@@ -14,6 +14,8 @@ const SIGNAL_TTL_SEC = 45;
 const PENDING_TTL_SEC = 300;
 const APPROVED_TTL_SEC = 3600;
 const PIN_TTL_SEC = 600;         // 6-digit PIN valid for 10 minutes
+const MAX_PIN_FAILURES = 5;       // Wrong tries allowed per account before a pause
+const PIN_LOCK_MS = 15 * 60 * 1000;
 const USER_STALE_MS = 15000;
 const MAX_CATCHUP_CHUNKS = 6;
 const MAX_CHUNK_B64_LEN = 95000;
@@ -229,9 +231,8 @@ function requestRegisterPin(payload) {
   if (!isValidEmail_(email)) {
     return { ok: false, error: 'รูปแบบอีเมลไม่ถูกต้อง' };
   }
-  if (password.length < 4) {
-    return { ok: false, error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' };
-  }
+  const pinError = loginPinError_(password);
+  if (pinError) return { ok: false, error: pinError };
 
   const sheet = getUsersSheet_();
   if (findUserRow_(sheet, username)) {
@@ -261,9 +262,9 @@ function requestRegisterPin(payload) {
 
   sendPinEmail_(
     email,
-    'ServTalk - รหัส PIN 6 หลักสำหรับยืนยันการสมัครสมาชิก',
+    'ServTalk - รหัสยืนยัน 6 หลักสำหรับการสมัครสมาชิก',
     'สวัสดีคุณ ' + username + ',\n\n' +
-    'รหัส PIN 6 หลักสำหรับยืนยันการสมัครสมาชิก ServTalk ของคุณคือ:\n\n' +
+    'รหัสยืนยัน 6 หลักสำหรับการสมัครสมาชิก ServTalk ของคุณคือ:\n\n' +
     '    ' + pin + '\n\n' +
     'รหัสนี้มีอายุ 10 นาที หากคุณไม่ได้ทำรายการ กรุณาละเว้นอีเมลนี้'
   );
@@ -272,7 +273,7 @@ function requestRegisterPin(payload) {
     ok: true,
     username: username,
     maskedEmail: maskEmail_(email),
-    message: 'ส่งรหัส PIN 6 หลักไปที่ ' + maskEmail_(email) + ' แล้ว'
+    message: 'ส่งรหัสยืนยัน 6 หลักไปที่ ' + maskEmail_(email) + ' แล้ว'
   };
 }
 
@@ -284,19 +285,22 @@ function confirmRegister(payload) {
   const pin = String((payload && payload.pin) || '').trim();
 
   if (!username || !/^\d{6}$/.test(pin)) {
-    return { ok: false, error: 'กรุณากรอกรหัส PIN 6 หลักให้ถูกต้อง' };
+    return { ok: false, error: 'กรุณากรอกรหัสยืนยัน 6 หลักจากอีเมล' };
   }
 
   const cache = CacheService.getScriptCache();
   const key = keyRegPin_(username);
   const raw = cache.get(key);
   if (!raw) {
-    return { ok: false, error: 'รหัส PIN หมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
+    return { ok: false, error: 'รหัสยืนยันหมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
   }
+
+  const limitError = countPinAttempt_('reg', username);
+  if (limitError) return { ok: false, error: limitError };
 
   const pending = JSON.parse(raw);
   if (pending.pin !== pin) {
-    return { ok: false, error: 'รหัส PIN 6 หลักไม่ถูกต้อง' };
+    return { ok: false, error: 'รหัสยืนยันจากอีเมลไม่ถูกต้อง' };
   }
 
   const lock = LockService.getScriptLock();
@@ -327,12 +331,13 @@ function confirmRegister(payload) {
     ]);
 
     cache.remove(key);
+    clearPinAttempts_('reg', username);
 
     if (status !== 'approved') {
       return {
         ok: true,
         pendingMasterApproval: true,
-        message: 'ยืนยัน PIN สำเร็จแล้ว! บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติก่อนเข้าใช้งาน'
+        message: 'ยืนยันอีเมลสำเร็จแล้ว! บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติก่อนเข้าใช้งาน'
       };
     }
 
@@ -354,14 +359,15 @@ function confirmRegister(payload) {
 }
 
 /**
- * Login with Username + Password verified against encrypted hash in Google Sheet.
+ * Login with Username + PIN verified against encrypted hash in Google Sheet.
+ * Accounts created before PINs still log in here with their old password.
  */
 function loginUser(payload) {
   const username = sanitizeUsername_(payload && payload.username);
   const password = String((payload && payload.password) || '');
 
   if (!username || !password) {
-    return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' };
+    return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้และ PIN' };
   }
 
   const sheet = getUsersSheet_();
@@ -370,10 +376,14 @@ function loginUser(payload) {
     return { ok: false, error: 'ไม่พบชื่อผู้ใช้นี้ในระบบ' };
   }
 
+  const limitError = countPinAttempt_('login', user.username);
+  if (limitError) return { ok: false, error: limitError };
+
   const computedHash = hashUserPassword_(password, user.salt);
   if (computedHash !== user.passwordHash) {
-    return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง' };
+    return { ok: false, error: 'PIN หรือรหัสผ่านไม่ถูกต้อง' };
   }
+  clearPinAttempts_('login', user.username);
   if (user.status !== 'approved') {
     return { ok: false, error: 'บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติการใช้งาน' };
   }
@@ -548,9 +558,8 @@ function requestResetPin(payload) {
   if (!username) {
     return { ok: false, error: 'กรุณากรอกชื่อผู้ใช้ (Username)' };
   }
-  if (newPassword.length < 4) {
-    return { ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร' };
-  }
+  const pinError = loginPinError_(newPassword);
+  if (pinError) return { ok: false, error: pinError };
 
   const sheet = getUsersSheet_();
   const user = findUserRow_(sheet, username);
@@ -558,7 +567,7 @@ function requestResetPin(payload) {
     return { ok: false, error: 'ไม่พบชื่อผู้ใช้ "' + username + '" ในระบบ' };
   }
   if (!isValidEmail_(user.email)) {
-    return { ok: false, error: 'บัญชีนี้ยังไม่มีอีเมลสำหรับรับรหัส PIN' };
+    return { ok: false, error: 'บัญชีนี้ยังไม่มีอีเมลสำหรับรับรหัสยืนยัน' };
   }
 
   const pin = generate6DigitPin_();
@@ -580,10 +589,10 @@ function requestResetPin(payload) {
 
   sendPinEmail_(
     user.email,
-    'ServTalk - รหัส PIN 6 หลักสำหรับยืนยันการเปลี่ยนรหัสผ่าน',
+    'ServTalk - รหัสยืนยัน 6 หลักสำหรับการเปลี่ยน PIN เข้าสู่ระบบ',
     'สวัสดีคุณ ' + user.username + ',\n\n' +
-    'มีคำขอเปลี่ยนรหัสผ่านใหม่สำหรับบัญชี ServTalk ของคุณ\n' +
-    'รหัส PIN 6 หลักเพื่อยืนยันคือ:\n\n' +
+    'มีคำขอเปลี่ยน PIN เข้าสู่ระบบของบัญชี ServTalk ของคุณ\n' +
+    'รหัสยืนยัน 6 หลักคือ:\n\n' +
     '    ' + pin + '\n\n' +
     'รหัสนี้มีอายุ 10 นาที หากคุณไม่ได้ทำรายการ กรุณาละเว้นอีเมลนี้'
   );
@@ -592,7 +601,7 @@ function requestResetPin(payload) {
     ok: true,
     username: user.username,
     maskedEmail: maskEmail_(user.email),
-    message: 'ส่งรหัส PIN 6 หลักไปที่ ' + maskEmail_(user.email) + ' แล้ว'
+    message: 'ส่งรหัสยืนยัน 6 หลักไปที่ ' + maskEmail_(user.email) + ' แล้ว'
   };
 }
 
@@ -604,19 +613,22 @@ function confirmResetPassword(payload) {
   const pin = String((payload && payload.pin) || '').trim();
 
   if (!username || !/^\d{6}$/.test(pin)) {
-    return { ok: false, error: 'กรุณากรอกรหัส PIN 6 หลักให้ถูกต้อง' };
+    return { ok: false, error: 'กรุณากรอกรหัสยืนยัน 6 หลักจากอีเมล' };
   }
 
   const cache = CacheService.getScriptCache();
   const key = keyResetPin_(username);
   const raw = cache.get(key);
   if (!raw) {
-    return { ok: false, error: 'รหัส PIN หมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
+    return { ok: false, error: 'รหัสยืนยันหมดอายุหรือไม่พบคำขอ กรุณากดส่งรหัสใหม่' };
   }
+
+  const limitError = countPinAttempt_('reset', username);
+  if (limitError) return { ok: false, error: limitError };
 
   const pending = JSON.parse(raw);
   if (pending.pin !== pin) {
-    return { ok: false, error: 'รหัส PIN 6 หลักไม่ถูกต้อง' };
+    return { ok: false, error: 'รหัสยืนยันจากอีเมลไม่ถูกต้อง' };
   }
 
   const lock = LockService.getScriptLock();
@@ -637,7 +649,23 @@ function confirmResetPassword(payload) {
     sheet.getRange(user.rowIndex, 8).setValue(new Date().toISOString());
 
     cache.remove(key);
-    return { ok: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่' };
+    clearPinAttempts_('reset', username);
+    clearPinAttempts_('login', username);
+
+    if (user.status !== 'approved') {
+      return { ok: true, message: 'เปลี่ยน PIN เรียบร้อยแล้ว บัญชีของคุณกำลังรอผู้ดูแล (Master) อนุมัติการใช้งาน' };
+    }
+    return {
+      ok: true,
+      message: 'เปลี่ยน PIN เรียบร้อยแล้ว',
+      user: {
+        username: user.username,
+        email: user.email,
+        role: user.role || 'User',
+        status: user.status
+      },
+      authToken: makeUserAuthToken_(user.username, pending.newHash)
+    };
   } finally {
     lock.releaseLock();
   }
@@ -1197,6 +1225,45 @@ function sha256Hex_(text) {
     hex += (v < 16 ? '0' : '') + v.toString(16);
   }
   return hex;
+}
+
+function loginPinError_(pin) {
+  if (!/^\d{6}$/.test(pin)) return 'PIN เข้าสู่ระบบต้องเป็นตัวเลข 6 หลัก';
+  if (/^(\d)\1{5}$/.test(pin) || '01234567890'.indexOf(pin) !== -1 || '09876543210'.indexOf(pin) !== -1) {
+    return 'PIN นี้เดาง่ายเกินไป กรุณาอย่าใช้เลขซ้ำทั้งหมดหรือเลขเรียงกัน';
+  }
+  return '';
+}
+
+/**
+ * Counts one try before the PIN is checked, so parallel requests cannot get extra guesses.
+ * Returns an error message once the account is paused, or '' when the try may go ahead.
+ */
+function countPinAttempt_(kind, username) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return 'เซิร์ฟเวอร์กำลังยุ่ง กรุณาลองใหม่';
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const key = keyPinAttempts_(kind, username);
+    const now = Date.now();
+    let state = JSON.parse(props.getProperty(key) || '{"count":0,"until":0}');
+    if (now >= state.until) state = { count: 0, until: 0 };
+    if (state.count >= MAX_PIN_FAILURES) {
+      return 'ใส่รหัสผิดหลายครั้งเกินไป กรุณารออีก ' + Math.ceil((state.until - now) / 60000) + ' นาทีแล้วลองใหม่';
+    }
+    props.setProperty(key, JSON.stringify({ count: state.count + 1, until: now + PIN_LOCK_MS }));
+    return '';
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function clearPinAttempts_(kind, username) {
+  PropertiesService.getScriptProperties().deleteProperty(keyPinAttempts_(kind, username));
+}
+
+function keyPinAttempts_(kind, username) {
+  return 'SERVTALK_TRIES_' + kind + '_' + normalizeUsername_(username);
 }
 
 function generateSalt_() {
