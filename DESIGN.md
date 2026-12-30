@@ -21,16 +21,16 @@ Dark only. All colours come from the wave drawn on `#waveCanvas`; do not add oth
 Colour never carries a state alone: the label changes too.
 
 ## Mic
-- The wave has its own space above the mic. However loud the voice, it never rises above the status text or drops to the mic. The mic is the icon alone: no ring, disc, glow or dark patch in any state. The tap area is large but invisible.
+- The wave has its own space above the mic. However loud the voice, it never rises above the status text or drops to the mic. The mic is the icon alone: no ring or disc in any state. The tap area is large but invisible.
 - While the mic is open the wave is a live spectrum of the voice: left is low pitch, right is high (80 Hz to 8 kHz, even steps per octave), height is volume. Quiet and silence stay flat.
 - One tap opens the mic, the next tap closes it. Holding it (300ms or more) is hold-to-talk.
 
 | State | Icon | Label |
 |---|---|---|
-| Closed | Outline with a slash | แตะเพื่อเปิดไมค์ |
-| Open | Solid pink to violet, larger | แตะเพื่อปิดไมค์ |
-| Held | Solid pink to violet, larger | กำลังพูด... |
-| Someone else is talking | Outline with a slash; the wave turns emerald | กำลังรับฟัง: ชื่อ |
+| Closed | Grey, cut by a white slash | แตะเพื่อเปิดไมค์ |
+| Open | Glowing cyan to pink; the slats light up from the bottom with volume | แตะเพื่อปิดไมค์ |
+| Held | Same as open | กำลังพูด... |
+| Someone else is talking | Same as closed; the wave turns emerald | กำลังรับฟัง: ชื่อ |
 
 ## One hand
 - In the voice room every control is in the lower half: join requests, mic, leave, settings, speaker.

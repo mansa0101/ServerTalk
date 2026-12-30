@@ -984,9 +984,9 @@
       stroke: currentColor;
       stroke-linecap: round;
       stroke-linejoin: round;
-      stroke-width: 1.5;
-      width: 92px;
-      height: 92px;
+      stroke-width: 2.8;
+      width: 114px;
+      height: 114px;
       /* a hairline edge keeps the icon readable over bright dots without a dark patch */
       filter: drop-shadow(0 0 1px #070713) drop-shadow(0 0 1px #070713);
       transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -999,12 +999,29 @@
       font-weight: 600;
       white-space: nowrap;
     }
-    /* on: solid mic in the wave's colours. off: outline with a slash */
+    /* on: lit in the wave's colours. off: plain, cut by a slash */
     .ptt-wrap.talking .ptt-btn svg {
-      transform: scale(1.12);
+      transform: scale(1.08);
+      filter: drop-shadow(0 0 5px rgba(150, 120, 255, 0.95)) drop-shadow(0 0 16px rgba(120, 90, 255, 0.6));
     }
-    .ptt-wrap.talking .mic-body {
-      fill: url(#micOn);
+    .mic-art {
+      mask: url(#micCut);
+      stroke: #c9c7ea;
+    }
+    .ptt-wrap.talking .mic-art {
+      mask: none;
+      stroke: url(#micOn);
+    }
+    .mic-live {
+      stroke-width: 3.3;
+      opacity: 0.6;
+    }
+    .ptt-wrap.talking .mic-live {
+      opacity: 1;
+    }
+    /* the slats light up from the bottom as the voice gets louder */
+    .ptt-wrap.talking .mic-live {
+      opacity: clamp(0.5, calc(var(--lvl, 0) * 9 - var(--i)), 1);
     }
     .ptt-wrap.talking .mic-slash {
       display: none;
@@ -1668,8 +1685,8 @@
         height: 190px;
       }
       .ptt-btn svg {
-        width: 64px;
-        height: 64px;
+        width: 76px;
+        height: 76px;
       }
       .ptt-btn {
         height: 102px;
@@ -1963,18 +1980,30 @@
 
         <div id="pttWrap" class="ptt-wrap">
           <button id="pttBtn" type="button" class="ptt-btn" aria-label="แตะเพื่อเปิดไมค์">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg viewBox="0 0 64 72" aria-hidden="true">
               <defs>
-                <linearGradient id="micOn" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#ff8fc4" />
-                  <stop offset="1" stop-color="#a855f7" />
+                <linearGradient id="micOn" x1="12" y1="4" x2="52" y2="66" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#5feaff" />
+                  <stop offset="0.45" stop-color="#a3a0ff" />
+                  <stop offset="0.75" stop-color="#d58bff" />
+                  <stop offset="1" stop-color="#ff8ccb" />
                 </linearGradient>
+                <mask id="micCut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="72">
+                  <rect width="64" height="72" fill="#fff" stroke="none" />
+                  <path d="M11 9l42 52" stroke="#000" stroke-width="8" />
+                </mask>
               </defs>
-              <rect class="mic-body" x="9" y="2.5" width="6" height="11" rx="3" />
-              <path d="M5 10.5a7 7 0 0 0 14 0" />
-              <line x1="12" y1="17.5" x2="12" y2="21.5" />
-              <line x1="8.5" y1="21.5" x2="15.5" y2="21.5" />
-              <line class="mic-slash" x1="4" y1="3" x2="20" y2="19" />
+              <g class="mic-art">
+                <line class="mic-live" style="--i: 6" x1="26.7" x2="37.3" y1="6.4" y2="6.4" />
+                <line class="mic-live" style="--i: 5" x1="23.0" x2="41.0" y1="12.0" y2="12.0" />
+                <line class="mic-live" style="--i: 4" x1="22.6" x2="41.4" y1="17.6" y2="17.6" />
+                <line class="mic-live" style="--i: 3" x1="22.6" x2="41.4" y1="23.2" y2="23.2" />
+                <line class="mic-live" style="--i: 2" x1="22.6" x2="41.4" y1="28.8" y2="28.8" />
+                <line class="mic-live" style="--i: 1" x1="23.1" x2="40.9" y1="34.4" y2="34.4" />
+                <line class="mic-live" style="--i: 0" x1="27.3" x2="36.7" y1="40.0" y2="40.0" />
+                <path d="M13 29v3a19 19 0 0 0 38 0v-3M32 51.5v7M24 66h16" />
+              </g>
+              <path class="mic-slash" d="M11 9l42 52" />
             </svg>
             <span id="pttLabel" class="ptt-label">แตะเพื่อเปิดไมค์</span>
           </button>
@@ -3723,6 +3752,7 @@
         const BAND_LOUD_DB = -30;  // This and above draws at full height
         const rawBands = new Float32Array(BANDS);
         const bandLevel = new Float32Array(BANDS);
+        let shownLevel = '';
 
         function readMicBands() {
           micAnalyser.getFloatFrequencyData(micFreqData);
@@ -3898,6 +3928,13 @@
                 : 0.05 + 0.05 * Math.abs(Math.sin(b * 0.2 + t * 1.9));
               bandLevel[b] += (v - bandLevel[b]) * 0.16;
             }
+          }
+
+          // The mic icon lights up with the loudest pitch of the moment
+          const lvl = isTalking ? Math.max.apply(null, bandLevel).toFixed(2) : '0';
+          if (lvl !== shownLevel) {
+            shownLevel = lvl;
+            pttBtn.style.setProperty('--lvl', lvl);
           }
 
           let sL = 0, sM = 0, sH = 0;
