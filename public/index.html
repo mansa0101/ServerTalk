@@ -658,6 +658,9 @@
       color: var(--muted);
       overflow-wrap: anywhere;
     }
+    .admin-item-ask {
+      font-size: 14px;
+    }
     .admin-item-actions {
       display: flex;
       flex-wrap: wrap;
@@ -1813,7 +1816,7 @@
       <div id="masterNavBar" class="lobby-nav hidden">
         <button id="navRoomsBtn" data-ic type="button" class="lobby-nav-btn active">ห้องสนทนา</button>
         <button id="navAdminBtn" data-ic type="button" class="lobby-nav-btn">
-          <span>จัดการผู้ใช้</span>
+          <span>อนุมัติสมาชิก</span>
           <span id="pendingUsersBadge" class="badge-count hidden">0</span>
         </button>
       </div>
@@ -1822,7 +1825,7 @@
       <div id="masterPanel" class="card hidden">
         <div class="form-stack">
           <div class="panel-head">
-            <div class="panel-title">จัดการผู้ใช้และกลุ่ม</div>
+            <div class="panel-title">อนุมัติและจัดการสมาชิก</div>
             <button id="refreshAdminBtn" data-ic type="button" class="btn-ghost">รีเฟรช</button>
           </div>
 
@@ -2307,6 +2310,8 @@
 
       let adminUsersCache = [];
       let currentAdminTab = 'pending';
+      let rejectConfirmUser = ''; // applicant whose rejection is awaiting confirmation
+      let isDecidingUser = false;
 
       const loginView = document.getElementById('loginView');
       const waitingView = document.getElementById('waitingView');
@@ -2542,33 +2547,40 @@
             card.innerHTML =
               '<div class="admin-item-top">' +
                 '<div><div class="admin-item-title">' + escapeHtml(u.username) + '</div>' +
-                '<div class="admin-item-sub">' + escapeHtml(u.email) + '</div></div>' +
+                '<div class="admin-item-sub">' + escapeHtml(u.email) + '</div>' +
+                '<div class="admin-item-sub">' + escapeHtml(formatSignupDate(u.createdAt)) + '</div></div>' +
                 '<span class="pill-pending">รออนุมัติ</span>' +
               '</div>';
             const acts = document.createElement('div');
             acts.className = 'admin-item-actions';
 
-            const btnUser = document.createElement('button');
-            btnUser.type = 'button';
-            btnUser.className = 'btn-mini green';
-            btnUser.textContent = 'อนุมัติเป็น User';
-            btnUser.addEventListener('click', function () { masterApproveUser(u.username, true, 'User'); });
+            const confirming = rejectConfirmUser === u.username;
+            if (confirming) {
+              const ask = document.createElement('div');
+              ask.className = 'admin-item-ask';
+              ask.textContent = 'ปฏิเสธคนนี้ใช่ไหม? ใบสมัครจะถูกลบออกจากระบบ';
+              card.appendChild(ask);
+            }
 
-            const btnMaster = document.createElement('button');
-            btnMaster.type = 'button';
-            btnMaster.className = 'btn-mini amber';
-            btnMaster.textContent = 'อนุมัติเป็น Master';
-            btnMaster.addEventListener('click', function () { masterApproveUser(u.username, true, 'Master'); });
+            const btnLeft = document.createElement('button');
+            btnLeft.type = 'button';
+            btnLeft.className = confirming ? 'btn-mini' : 'btn-mini red';
+            btnLeft.textContent = confirming ? 'ยกเลิก' : 'ปฏิเสธ';
+            btnLeft.disabled = isDecidingUser;
+            btnLeft.addEventListener('click', function () {
+              rejectConfirmUser = confirming ? '' : u.username;
+              renderMasterAdminLists();
+            });
 
-            const btnReject = document.createElement('button');
-            btnReject.type = 'button';
-            btnReject.className = 'btn-mini red';
-            btnReject.textContent = 'ปฏิเสธ';
-            btnReject.addEventListener('click', function () { masterApproveUser(u.username, false, 'User'); });
+            const btnRight = document.createElement('button');
+            btnRight.type = 'button';
+            btnRight.className = confirming ? 'btn-mini red' : 'btn-mini green';
+            btnRight.textContent = confirming ? 'ยืนยันปฏิเสธ' : 'อนุมัติ';
+            btnRight.disabled = isDecidingUser;
+            btnRight.addEventListener('click', function () { masterDecideApplicant(u.username, !confirming); });
 
-            acts.appendChild(btnUser);
-            acts.appendChild(btnMaster);
-            acts.appendChild(btnReject);
+            acts.appendChild(btnLeft);
+            acts.appendChild(btnRight);
             card.appendChild(acts);
             adminPendingList.appendChild(card);
           });
@@ -2653,26 +2665,43 @@
         });
       }
 
-      async function masterApproveUser(targetUsername, approve, role) {
+      function formatSignupDate(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? '' : 'สมัครเมื่อ ' + d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+      }
+
+      async function masterDecideApplicant(targetUsername, approve) {
+        if (isDecidingUser) return;
+        isDecidingUser = true;
         showAdminAlert('');
+        renderMasterAdminLists();
+        const auth = { username: currentUser.username, authToken: authToken };
         try {
-          const res = await gasPost({
-            action: 'approveUser',
-            username: currentUser.username,
-            authToken: authToken,
-            targetUsername: targetUsername,
-            approve: approve,
-            role: role
-          });
+          // Re-read first: rejecting deletes the row, so never act on someone already approved elsewhere.
+          let res = await gasPost(Object.assign({ action: 'listUsers' }, auth));
+          if (res && res.ok) {
+            adminUsersCache = res.users || [];
+            const stillPending = adminUsersCache.some(function (u) {
+              return u.username === targetUsername && u.status !== 'approved';
+            });
+            if (!stillPending) {
+              showAdminAlert(targetUsername + ' ไม่ได้รออนุมัติแล้ว อาจมีคนจัดการไปก่อน');
+              return;
+            }
+            res = await gasPost(Object.assign({ action: 'approveUser', targetUsername: targetUsername, approve: approve, role: 'User' }, auth));
+          }
           if (!res || !res.ok) {
             showAdminAlert((res && res.error) ? res.error : 'ดำเนินการไม่สำเร็จ');
             return;
           }
           adminUsersCache = res.users || [];
-          renderMasterAdminLists();
-          showAdminAlert(approve ? ('อนุมัติ ' + targetUsername + ' (' + role + ') แล้ว') : ('ปฏิเสธคำขอของ ' + targetUsername + ' แล้ว'), true);
+          showAdminAlert((approve ? 'อนุมัติ ' : 'ปฏิเสธ ') + targetUsername + ' แล้ว', true);
         } catch (err) {
-          showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+          showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณากดรีเฟรชเพื่อดูสถานะล่าสุด');
+        } finally {
+          isDecidingUser = false;
+          rejectConfirmUser = '';
+          renderMasterAdminLists();
         }
       }
 
@@ -5277,6 +5306,10 @@
       navRoomsBtn.addEventListener('click', function () { switchLobbySection('rooms'); });
       navAdminBtn.addEventListener('click', function () { switchLobbySection('admin'); });
       refreshAdminBtn.addEventListener('click', loadMasterAdminData);
+      setInterval(function () {
+        const inLobby = !loginView.classList.contains('hidden');
+        if (inLobby && !document.hidden && !isDecidingUser && !rejectConfirmUser) loadMasterAdminData();
+      }, 60000);
       adminTabPendingBtn.addEventListener('click', function () { switchAdminTab('pending'); });
       adminTabUsersBtn.addEventListener('click', function () { switchAdminTab('users'); });
       adminTabRoomsBtn.addEventListener('click', function () { switchAdminTab('rooms'); });
