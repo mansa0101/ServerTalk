@@ -3,24 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#121212" />
+  <meta name="theme-color" content="#070713" />
   <title>ServTalk - Live Voice Intercom</title>
   <style>
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 400;
+      font-display: swap;
+      src: url("fonts/anuphan-thai-400.woff2") format("woff2");
+      unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+    }
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 400;
+      font-display: swap;
+      src: url("fonts/anuphan-latin-400.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122;
+    }
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 500;
+      font-display: swap;
+      src: url("fonts/anuphan-thai-500.woff2") format("woff2");
+      unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+    }
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 500;
+      font-display: swap;
+      src: url("fonts/anuphan-latin-500.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122;
+    }
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 600;
+      font-display: swap;
+      src: url("fonts/anuphan-thai-600.woff2") format("woff2");
+      unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+    }
+    @font-face {
+      font-family: "Anuphan";
+      font-weight: 600;
+      font-display: swap;
+      src: url("fonts/anuphan-latin-600.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122;
+    }
     /* Mobile-first design system. Rules and tokens are described in DESIGN.md. */
     :root {
-      color-scheme: dark;
-      --bg: #121212;
       --surface: #181818;
       --surface-2: #1f1f1f;
       --surface-3: #2a2a2a;
       --border: #333333;
       --control-border: #7c7c7c;
-      --text: #ffffff;
-      --muted: #b3b3b3;
       --accent: #1ed760;
       --on-accent: #000000;
-      --red: #f3727f;
-      --amber: #ffa42b;
       --radius-card: 16px;
       --radius-field: 12px;
       --pill: 999px;
@@ -28,6 +64,48 @@
       --gutter: 16px;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --i-wave: url("data:image/svg+xml,<svg class=%22lucide lucide-audio-lines%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M2 10v3%22 /> <path d=%22M6 6v11%22 /> <path d=%22M10 3v18%22 /> <path d=%22M14 8v7%22 /> <path d=%22M18 5v13%22 /> <path d=%22M22 10v3%22 /> </svg>");
+      color-scheme: dark;
+      --font: "Anuphan";
+      --w-title: 600;
+      --bg: #070713;
+      --card: #12122a;
+      --fill: #191936;
+      --text: #f4f3ff;
+      --muted: #aeabd0;
+      --ring: #67e8f9;
+      --ok: #5eead4;
+      --danger: #ff8fc4;
+      --red: #ff8fc4;
+      --amber: #f0a6ff;
+      --wave: linear-gradient(100deg, #38e0ff, #6366f1 38%, #a855f7 68%, #ec4899);
+      --primary: linear-gradient(100deg, #0b76ad, #4f46e5 38%, #8b35e0 70%, #c9267f);
+      --on-primary: #fff;
+      --primary-shadow: 0 10px 34px -10px rgba(139, 72, 240, 0.75);
+      --card-shadow: none;
+      --seg-shadow: none;
+      --soft: #25225a;
+      --soft-ink: #c9c6ff;
+      --bar: rgba(24, 23, 54, 0.88);
+      --bar-muted: #aeabd0;
+      --bar-on: var(--primary);
+      --bar-on-ink: #fff;
+      --float: 0 16px 40px rgba(0, 0, 0, 0.6);
+      --ctl: rgba(150, 140, 255, 0.13);
+      --a1: linear-gradient(145deg, #38e0ff, #2b6fe0);
+      --a2: linear-gradient(145deg, #ff8ccb, #c42a86);
+      --a3: linear-gradient(145deg, #c79bff, #7c3aed);
+      --a4: linear-gradient(145deg, #8f94ff, #4640d6);
+      --a5: linear-gradient(145deg, #5eead4, #0e8f86);
+      --k1: #04122b;
+      --k2: #2a0419;
+      --k3: #1a0638;
+      --k4: #fff;
+      --k5: #02201d;
+      --room-bg:
+        radial-gradient(80% 34% at 12% 74%, rgba(34, 170, 230, 0.2), transparent),
+        radial-gradient(80% 34% at 88% 74%, rgba(220, 60, 160, 0.2), transparent),
+        radial-gradient(90% 46% at 50% 78%, rgba(99, 80, 240, 0.24), transparent), #070713;
     }
 
     * {
@@ -36,38 +114,61 @@
     }
 
     html {
-      background: var(--bg);
       -webkit-text-size-adjust: 100%;
       text-size-adjust: 100%;
+      background: var(--bg);
     }
 
     body {
       margin: 0;
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", "Thonburi", sans-serif;
       font-size: 16px;
       line-height: 1.5;
       min-height: 100vh;
       min-height: 100dvh;
       overflow-x: hidden;
+      font-family:
+        var(--font),
+        -apple-system,
+        BlinkMacSystemFont,
+        "Noto Sans Thai",
+        sans-serif;
+      font-weight: 400;
+      background:
+        radial-gradient(70% 300px at 10% 60px, rgba(34, 170, 230, 0.2), transparent),
+        radial-gradient(70% 320px at 92% 90px, rgba(220, 60, 160, 0.18), transparent),
+        radial-gradient(90% 420px at 50% 60px, rgba(99, 80, 240, 0.3), transparent), #070713;
     }
 
-    button, input, select { font: inherit; }
+    button,
+    input,
+    select {
+      font: inherit;
+    }
 
     button {
       cursor: pointer;
       touch-action: manipulation;
-      transition: transform 0.1s ease, background-color 0.15s ease;
+      transition:
+        transform 0.1s ease,
+        background-color 0.15s ease;
     }
-    button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:active {
+      transform: scale(0.97);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
 
     :focus-visible {
       outline: 2px solid var(--text);
       outline-offset: 2px;
     }
 
-    .hidden { display: none !important; }
+    .hidden {
+      display: none !important;
+    }
 
     .app {
       max-width: 480px;
@@ -76,10 +177,11 @@
     }
 
     .card {
-      background: var(--surface);
-      border-radius: var(--radius-card);
-      padding: 16px;
       margin-top: 12px;
+      background: var(--card);
+      border-radius: 28px;
+      padding: 24px 20px;
+      box-shadow: var(--card-shadow);
     }
 
     /* ---------- Sign-in ---------- */
@@ -88,8 +190,8 @@
       flex-direction: column;
       align-items: center;
       text-align: center;
-      gap: 4px;
-      padding: 16px 0 8px;
+      padding: 28px 0 20px;
+      gap: 6px;
     }
 
     .logo {
@@ -105,16 +207,45 @@
       flex-shrink: 0;
     }
 
-    .login-title { font-size: 24px; font-weight: 700; margin: 8px 0 0; line-height: 1.3; }
-    .login-sub { font-size: 14px; color: var(--muted); margin: 0; }
+    .login-title {
+      font-weight: 700;
+      line-height: 1.25;
+      margin: 0;
+      font-size: 40px;
+    }
+    .login-sub {
+      margin: 0;
+      font-size: 15px;
+      color: #c6c3e6;
+    }
 
-    .form-stack { display: flex; flex-direction: column; gap: 16px; }
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    .field label, .field-label { font-size: 14px; color: var(--muted); font-weight: 600; }
-    .field-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .field label,
+    .field-label {
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 500;
+      padding-left: 4px;
+    }
+    .field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
 
     /* 16px text: anything smaller makes iOS Safari zoom in when the field gets focus */
-    .input, .select {
+    .input,
+    .select {
       width: 100%;
       min-height: 52px;
       padding: 12px 16px;
@@ -125,24 +256,34 @@
       border-radius: var(--radius-field);
       outline: none;
     }
-    .input::placeholder { color: #9a9a9a; }
-    .input:focus, .select:focus {
+    .input::placeholder {
+      color: var(--muted);
+    }
+    .input:focus,
+    .select:focus {
       border-color: var(--text);
       box-shadow: 0 0 0 1px var(--text);
     }
 
-    .password-wrap { position: relative; }
-    .password-wrap .input { padding-right: 56px; }
+    .password-wrap {
+      position: relative;
+    }
+    .password-wrap .input {
+      padding-right: 56px;
+    }
     .eye-btn {
       position: absolute;
-      right: 2px;
-      top: 2px;
       width: var(--tap);
       height: var(--tap);
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 18px;
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-eye%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0%22 /> <circle cx=%2212%22 cy=%2212%22 r=%223%22 /> </svg>");
+      top: 5px;
+      right: 6px;
+      font-size: 0;
+      display: grid;
+      place-items: center;
     }
 
     .pin-input {
@@ -154,7 +295,9 @@
     }
 
     /* ---------- Buttons ---------- */
-    .btn-primary, .btn-secondary, .btn-danger-outline {
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger-outline {
       width: 100%;
       min-height: 52px;
       padding: 10px 20px;
@@ -163,11 +306,34 @@
       font-weight: 700;
       border: none;
     }
-    .btn-primary { background: var(--accent); color: var(--on-accent); }
-    .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--control-border); }
-    .btn-danger-outline { background: transparent; color: var(--red); border: 1px solid var(--red); }
+    .btn-primary {
+      min-height: 58px;
+      font-weight: 600;
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--primary-shadow);
+    }
+    .btn-secondary {
+      min-height: 56px;
+      border: none;
+      background: var(--fill);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .btn-danger-outline {
+      color: var(--red);
+      border: none;
+      background: transparent;
+      font-weight: 600;
+      min-height: 48px;
+      font-size: 15px;
+    }
 
-    .btn-ghost, .btn-logout, .btn-mini, .btn-approve, .btn-reject {
+    .btn-ghost,
+    .btn-logout,
+    .btn-mini,
+    .btn-approve,
+    .btn-reject {
       min-height: 44px;
       padding: 6px 16px;
       border-radius: var(--pill);
@@ -178,9 +344,19 @@
       font-weight: 600;
       white-space: nowrap;
     }
-    .btn-logout, .btn-reject, .btn-mini.red { color: var(--red); }
-    .btn-mini.amber { color: var(--amber); }
-    .btn-approve, .btn-mini.green { background: var(--accent); color: var(--on-accent); }
+    .btn-logout,
+    .btn-reject,
+    .btn-mini.red {
+      color: var(--red);
+    }
+    .btn-mini.amber {
+      color: var(--amber);
+    }
+    .btn-approve,
+    .btn-mini.green {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
 
     /* ---------- Messages ---------- */
     .alert-box {
@@ -190,10 +366,25 @@
       background: #3a1d21;
       color: #ffc2c8;
     }
-    .alert-box.success { background: #12331f; color: #a6f2c0; }
+    .alert-box.success {
+      background: #12331f;
+      color: #a6f2c0;
+    }
 
-    .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; }
-    .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .divider {
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+      display: none;
+    }
+    .divider::before,
+    .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
 
     .checkbox-row {
       display: flex;
@@ -205,16 +396,21 @@
       font-size: 14px;
     }
 
-    .empty-state { text-align: center; padding: 24px 8px; font-size: 14px; color: var(--muted); }
+    .empty-state {
+      text-align: center;
+      padding: 24px 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
 
     /* ---------- Segmented tabs ---------- */
     .auth-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 4px;
-      padding: 4px;
       border-radius: var(--pill);
-      background: var(--surface-2);
+      background: var(--fill);
+      padding: 5px;
     }
     .auth-tab {
       min-height: 44px;
@@ -224,27 +420,63 @@
       background: transparent;
       color: var(--muted);
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 500;
     }
-    .auth-tab.active { background: var(--text); color: var(--bg); }
+    .auth-tab.active {
+      color: var(--text);
+      box-shadow: var(--seg-shadow);
+      font-weight: 600;
+      background: #34316e;
+    }
 
     /* ---------- Lobby ---------- */
-    .account-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .account-id { min-width: 0; flex: 1 1 140px; }
-    .account-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 18px; font-weight: 700; }
-    .account-email { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .account-actions { display: flex; gap: 8px; }
+    .account-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 28px;
+      flex-wrap: nowrap;
+    }
+    .account-id {
+      min-width: 0;
+      flex: 1 1 140px;
+    }
+    .account-name {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 26px;
+    }
+    .account-email {
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: none;
+    }
+    .account-actions {
+      display: flex;
+      gap: 8px;
+    }
 
-    .master-badge, .pill-pending, .pill-approved {
+    .master-badge,
+    .pill-pending,
+    .pill-approved {
       font-size: 12px;
       font-weight: 600;
       padding: 2px 10px;
       border-radius: var(--pill);
-      background: var(--surface-3);
       color: var(--amber);
       white-space: nowrap;
+      background: #25225a;
     }
-    .pill-approved { color: var(--accent); }
+    .pill-approved {
+      color: var(--accent);
+    }
 
     /* Room list mirrors the (visually hidden) #roomSelect */
     .room-list {
@@ -253,51 +485,102 @@
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
       min-width: 0;
+      gap: 10px;
     }
     .room-option {
       position: relative;
       display: flex;
       align-items: center;
-      gap: 12px;
-      min-height: 60px;
-      padding: 8px 16px;
-      border-radius: var(--radius-field);
-      background: var(--surface-2);
+      cursor: pointer;
+      min-height: 76px;
+      padding: 12px 18px 12px 14px;
+      border-radius: 24px;
+      box-shadow: var(--card-shadow);
+      gap: 14px;
+      background: rgba(26, 25, 58, 0.75);
+    }
+    .room-option input {
+      position: absolute;
+      opacity: 0;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
       cursor: pointer;
     }
-    .room-option input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-    .room-option-icon { font-size: 20px; }
-    .room-option-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; }
-    .room-option-count { font-size: 14px; color: var(--muted); white-space: nowrap; }
+    .room-option-icon {
+      width: 50px;
+      height: 50px;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      font-size: 0;
+      background: var(--av, var(--fill));
+      color: var(--av-ink, var(--text));
+      line-height: 0;
+      position: relative;
+    }
+    .room-option-name {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
+      font-weight: 600;
+    }
+    .room-option-count {
+      font-size: 14px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
     .room-option-check {
       width: 22px;
       height: 22px;
       border-radius: 50%;
       border: 2px solid var(--control-border);
       flex-shrink: 0;
+      display: none;
     }
-    .room-option.selected { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--accent); }
-    .room-option.selected .room-option-check { border: 7px solid var(--accent); }
-    .room-option:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
-    .room-option:focus-within:not(:has(:focus-visible)) { outline: none; }
-    .select.mirrored { display: none; }
+    .room-option.selected {
+      background:
+        linear-gradient(#17163a, #17163a) padding-box,
+        var(--wave) border-box;
+      border: 2px solid transparent;
+      padding: 10px 16px 10px 12px;
+      box-shadow: 0 8px 30px -10px rgba(120, 80, 255, 0.6);
+    }
+    .room-option.selected .room-option-check {
+      border: 7px solid var(--accent);
+    }
+    .room-option:focus-within {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+    .room-option:focus-within:not(:has(:focus-visible)) {
+      outline: none;
+    }
+    .select.mirrored {
+      display: none;
+    }
 
     /* Master navigation: bottom tab bar, in thumb reach */
     .lobby-nav {
       position: fixed;
       z-index: 20;
-      left: 0;
-      right: 0;
-      bottom: 0;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 224px));
       justify-content: center;
-      gap: 8px;
-      padding: 8px var(--gutter) calc(8px + var(--safe-bottom));
-      background: var(--surface);
-      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+      bottom: calc(14px + var(--safe-bottom));
+      width: max-content;
+      padding: 6px;
+      gap: 4px;
+      border-radius: 999px;
+      background: var(--bar);
+      box-shadow: var(--float);
+      grid-template-columns: auto auto;
+      backdrop-filter: blur(20px);
     }
     .lobby-nav-btn {
       display: flex;
@@ -305,40 +588,84 @@
       justify-content: center;
       gap: 6px;
       min-height: var(--tap);
-      padding: 4px 8px;
       border: none;
       border-radius: var(--pill);
       background: transparent;
-      color: var(--muted);
       font-size: 14px;
       font-weight: 600;
+      padding: 4px 20px;
+      color: var(--bar-muted);
     }
-    .lobby-nav-btn.active { background: var(--surface-3); color: var(--text); }
+    .lobby-nav-btn.active {
+      background: var(--bar-on);
+      color: var(--bar-on-ink);
+    }
     .lobby-nav:not(.hidden) ~ .card:last-child,
-    .lobby-nav:not(.hidden) ~ #masterPanel { margin-bottom: 72px; }
+    .lobby-nav:not(.hidden) ~ #masterPanel {
+      margin-bottom: 72px;
+    }
 
     .badge-count {
       min-width: 22px;
       padding: 0 6px;
       border-radius: var(--pill);
-      background: var(--red);
-      color: #000;
       font-size: 12px;
       font-weight: 700;
       line-height: 22px;
+      background: #ff8fc4;
+      color: #2a0419;
     }
 
-    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .panel-title { font-size: 18px; font-weight: 700; }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
 
-    .admin-list { display: flex; flex-direction: column; gap: 8px; }
-    .admin-item { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; border-radius: var(--radius-field); background: var(--surface-2); }
-    .admin-item-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-    .admin-item-top > div { min-width: 0; }
-    .admin-item-title { font-weight: 700; overflow-wrap: anywhere; }
-    .admin-item-sub { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
-    .admin-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .admin-item-actions .btn-mini { flex: 1 1 auto; }
+    .admin-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .admin-item {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--radius-field);
+      background: var(--fill);
+    }
+    .admin-item-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .admin-item-top > div {
+      min-width: 0;
+    }
+    .admin-item-title {
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .admin-item-sub {
+      font-size: 14px;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .admin-item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .admin-item-actions .btn-mini {
+      flex: 1 1 auto;
+    }
 
     /* ---------- Waiting ---------- */
     .waiting-card {
@@ -351,8 +678,15 @@
       text-align: center;
       background: transparent;
     }
-    .waiting-card h2 { margin: 0; font-size: 24px; line-height: 1.3; }
-    .waiting-card p { margin: 0; color: var(--muted); }
+    .waiting-card h2 {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.3;
+    }
+    .waiting-card p {
+      margin: 0;
+      color: var(--muted);
+    }
     .spinner {
       width: 56px;
       height: 56px;
@@ -361,7 +695,11 @@
       border-top-color: var(--accent);
       animation: spin 0.9s linear infinite;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
 
     /* ---------- Voice room: fixed to the screen, so the mic never scrolls away ---------- */
     #roomView {
@@ -373,36 +711,76 @@
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      background: var(--bg);
+      background: var(--room-bg, var(--bg));
     }
 
     .room-top {
       display: flex;
-      align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: calc(8px + var(--safe-top)) var(--gutter) 8px;
+      padding: calc(18px + var(--safe-top)) 20px 6px;
+      align-items: flex-start;
+      padding-bottom: 4px;
     }
-    .room-meta { min-width: 0; }
-    .room-name-display { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .room-user-display { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .room-meta {
+      min-width: 0;
+    }
+    .room-name-display {
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 28px;
+      line-height: 1.35;
+    }
+    .room-user-display {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: none;
+    }
 
-    .status-group { display: flex; flex-wrap: wrap; gap: 8px; }
-    .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
-    .status-pill.online .status-dot { background: var(--accent); }
-    .status-pill.error .status-dot { background: var(--red); }
-    .status-pill.p2p { color: var(--accent); }
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 14px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+    }
+    .status-pill.online .status-dot {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+    .status-pill.error .status-dot {
+      background: var(--red);
+    }
+    .status-pill.p2p {
+      color: var(--accent);
+    }
 
     .room-main {
-      flex: 1;
       min-height: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
-      padding: 8px var(--gutter) 16px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      padding: 10px 20px 8px;
+      gap: 18px;
+      flex: 1;
     }
 
     .unlock-banner {
@@ -416,7 +794,9 @@
       color: #000;
       cursor: pointer;
     }
-    .unlock-text { font-size: 14px; }
+    .unlock-text {
+      font-size: 14px;
+    }
     .unlock-btn {
       min-height: 44px;
       padding: 6px 16px;
@@ -441,82 +821,142 @@
 
     .pending-card {
       display: flex;
+      gap: 12px;
+      box-shadow: var(--card-shadow);
+      border-radius: 24px;
+      padding: 12px 12px 12px 18px;
+      flex-direction: row;
+      align-items: center;
+      order: 2;
+      margin-top: auto;
+      position: sticky;
+      bottom: 0;
+      background: #1f1d45;
+    }
+    .pending-card .section-title {
+      color: var(--amber);
+    }
+    .pending-card > #pendingList {
+      display: flex;
       flex-direction: column;
       gap: 12px;
-      padding: 16px;
-      border-radius: var(--radius-card);
-      background: var(--surface-2);
-      box-shadow: inset 0 0 0 1px var(--amber);
     }
-    .pending-card .section-title { color: var(--amber); }
-    .pending-card > #pendingList { display: flex; flex-direction: column; gap: 12px; }
-    .pending-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    .pending-name { font-weight: 700; overflow-wrap: anywhere; }
-    .pending-actions { display: flex; gap: 8px; flex: 1 0 auto; justify-content: flex-end; }
+    .pending-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    .pending-name {
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+      font-weight: 600;
+    }
+    .pending-actions {
+      display: flex;
+      gap: 8px;
+      flex: 1 0 auto;
+      justify-content: flex-end;
+    }
 
     /* People: avatar tiles, so who is talking is visible at arm's length */
-    .user-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 16px 8px; margin-top: 12px; }
-    .user-chip { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; font-size: 14px; line-height: 1.4; text-align: center; color: var(--muted); }
-    .user-chip > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-chips {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 18px 6px;
+      margin-top: 4px;
+    }
+    .user-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 1.4;
+      text-align: center;
+      color: var(--muted);
+    }
+    .user-chip > span:last-child {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .user-chip .dot {
-      width: 64px;
-      height: 64px;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      background: var(--surface-3);
-      color: var(--text);
       font-size: 24px;
-      font-weight: 700;
+      width: 66px;
+      height: 66px;
+      background: var(--av);
+      color: var(--av-ink);
+      font-weight: 600;
+      transition: box-shadow 0.2s;
     }
-    .user-chip.speaking { color: var(--text); font-weight: 700; }
-    .user-chip.speaking .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+    .user-chip.speaking {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .user-chip.speaking .dot {
+      box-shadow:
+        0 0 0 4px var(--bg),
+        0 0 0 7px var(--ring);
+    }
 
     /* Dock: everything needed while talking, in thumb reach */
     .live-stage {
       flex-shrink: 0;
-      padding: 12px var(--gutter) calc(12px + var(--safe-bottom));
-      border-radius: 24px 24px 0 0;
-      background: var(--surface);
-      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
+      background: transparent;
+      box-shadow: none;
+      border-radius: 0;
+      padding: 0 20px calc(18px + var(--safe-bottom));
     }
 
     .speaking-status {
       display: grid;
       place-items: center;
-      min-height: 42px;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--muted);
       text-align: center;
       text-wrap: balance;
+      font-size: 16px;
+      font-weight: 500;
+      min-height: 48px;
+      color: #cfccf2;
     }
-    .speaking-status.active { color: var(--accent); }
-    .speaking-status.transmitting { color: var(--red); }
+    .speaking-status.active {
+      color: var(--ok);
+    }
+    .speaking-status.transmitting {
+      color: var(--danger);
+    }
 
     .ptt-wrap {
       position: relative;
-      height: clamp(150px, 26vh, 208px);
-      margin: 4px calc(-1 * var(--gutter)) 12px;
       display: grid;
       place-items: center;
+      margin: 0 -20px 14px;
+      height: clamp(190px, 37vh, 310px);
     }
-    .wave-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .wave-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
 
     .ptt-btn {
       position: relative;
       z-index: 2;
-      height: calc(100% - 12px);
       aspect-ratio: 1;
       padding: 0;
       border: none;
       border-radius: 50%;
-      background: var(--accent);
-      color: var(--on-accent);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -526,45 +966,96 @@
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
+      isolation: isolate;
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      height: calc(100% - 52px);
+      background: radial-gradient(circle at 50% 50%, rgba(7, 7, 19, 0) 42%, rgba(130, 110, 255, 0.12) 78%, rgba(180, 160, 255, 0.22) 100%);
+      color: #fff;
+      box-shadow: 0 0 50px -6px rgba(120, 90, 255, 0.45);
     }
     .ptt-btn svg {
-      width: 48px;
-      height: 48px;
       fill: none;
       stroke: currentColor;
-      stroke-width: 1.8;
       stroke-linecap: round;
       stroke-linejoin: round;
+      stroke-width: 1.5;
+      width: 64px;
+      height: 64px;
+      filter: drop-shadow(0 0 3px #070713) drop-shadow(0 0 10px rgba(7, 7, 19, 0.95));
     }
-    .ptt-label { font-size: 14px; font-weight: 700; line-height: 1.4; }
+    .ptt-label {
+      line-height: 1.4;
+      font-size: 16px;
+      font-weight: 600;
+      position: absolute;
+      bottom: 17%;
+      text-shadow:
+        0 0 6px #070713,
+        0 0 12px #070713;
+    }
 
-    .ptt-wrap.receiving .ptt-btn { background: var(--surface-3); color: var(--accent); box-shadow: inset 0 0 0 3px var(--accent), 0 8px 24px rgba(0, 0, 0, 0.5); }
-    .ptt-wrap.talking .ptt-btn { background: var(--red); animation: live 1.4s ease-out infinite; }
+    .ptt-wrap.receiving .ptt-btn {
+      background: radial-gradient(circle at 50% 50%, rgba(7, 7, 19, 0) 42%, rgba(45, 212, 191, 0.12) 78%, rgba(94, 234, 212, 0.26) 100%);
+      color: #fff;
+      box-shadow: 0 0 60px -4px rgba(45, 212, 191, 0.5);
+    }
+    .ptt-wrap.talking .ptt-btn {
+      transform: scale(1.06);
+      animation: none;
+      background: radial-gradient(circle at 50% 50%, rgba(7, 7, 19, 0) 40%, rgba(200, 70, 220, 0.2) 76%, rgba(255, 120, 200, 0.38) 100%);
+      color: #fff;
+      box-shadow:
+        0 0 0 12px rgba(190, 90, 255, 0.12),
+        0 0 0 26px rgba(190, 90, 255, 0.06),
+        0 0 90px rgba(220, 70, 190, 0.6);
+    }
     @keyframes live {
-      from { box-shadow: 0 0 0 0 rgba(243, 114, 127, 0.55); }
-      to { box-shadow: 0 0 0 20px rgba(243, 114, 127, 0); }
+      from {
+        box-shadow: 0 0 0 0 rgba(243, 114, 127, 0.55);
+      }
+      to {
+        box-shadow: 0 0 0 20px rgba(243, 114, 127, 0);
+      }
     }
 
-    .ptt-hint { display: none; font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 8px; }
-    @media (hover: hover) and (pointer: fine) { .ptt-hint { display: block; } }
+    .ptt-hint {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-bottom: 8px;
+      display: none;
+    }
 
-    .dock-actions { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 8px; }
+    .dock-actions {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: repeat(3, 1fr);
+    }
 
     .toggle-btn {
       min-height: 52px;
       padding: 6px 10px;
       border: 1px solid transparent;
       border-radius: var(--radius-card);
-      background: var(--surface-3);
       color: var(--text);
       font-size: 14px;
       font-weight: 600;
       line-height: 1.4;
       text-wrap: balance;
+      background: var(--fill);
     }
-    .toggle-btn.active { border-color: var(--accent); color: var(--accent); }
-    .toggle-btn.active-danger { background: var(--red); color: #000; }
-    .toggle-btn.muted { border-color: var(--red); color: var(--red); }
+    .toggle-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .toggle-btn.active-danger {
+      background: var(--red);
+      color: #000;
+    }
+    .toggle-btn.muted {
+      border-color: var(--red);
+      color: var(--red);
+    }
 
     /* ---------- Settings sheet ---------- */
     .sheet {
@@ -583,14 +1074,26 @@
       max-height: 88dvh;
       display: flex;
       flex-direction: column;
-      border-radius: 24px 24px 0 0;
-      background: var(--surface);
       box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
       animation: sheet-in 0.22s ease-out;
+      border-radius: 32px 32px 0 0;
+      background: #12122a;
     }
-    @keyframes sheet-in { from { transform: translateY(40%); } }
-    .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 12px var(--gutter); }
-    .sheet-head h2 { margin: 0; font-size: 18px; }
+    @keyframes sheet-in {
+      from {
+        transform: translateY(40%);
+      }
+    }
+    .sheet-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px var(--gutter);
+    }
+    .sheet-head h2 {
+      margin: 0;
+      font-size: 18px;
+    }
     .sheet-body {
       overflow-y: auto;
       overscroll-behavior: contain;
@@ -598,20 +1101,69 @@
       display: flex;
       flex-direction: column;
       gap: 24px;
+      padding-bottom: 12px;
     }
-    .sheet-section { display: flex; flex-direction: column; gap: 8px; }
-    .sheet-section > .toggle-btn { width: 100%; }
-    .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sheet-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sheet-section > .toggle-btn {
+      width: 100%;
+    }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
 
-    .vol-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; font-size: 14px; }
-    .vol-row > :last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
-    .vol-row input[type="range"] { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+    .vol-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      column-gap: 12px;
+      font-size: 14px;
+    }
+    .vol-row > :last-child {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .vol-row input[type="range"] {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      width: 100%;
+      height: 44px;
+      margin: 0;
+      accent-color: var(--accent);
+      touch-action: pan-y;
+    }
 
-    .log-list { display: flex; flex-direction: column; font-size: 14px; color: var(--muted); max-height: 220px; overflow-y: auto; }
-    .log-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-    .log-item > :first-child { min-width: 0; overflow-wrap: anywhere; }
-    .log-item > :last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .log-item:last-child { border-bottom: none; }
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      font-size: 14px;
+      color: var(--muted);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .log-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .log-item > :first-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .log-item > :last-child {
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .log-item:last-child {
+      border-bottom: none;
+    }
 
     /* ---------- Dialogs ---------- */
     .mic-help {
@@ -634,17 +1186,406 @@
       background: var(--surface-2);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
-    .mic-help-card h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
-    .mic-help-card p { margin: 0; }
-    .mic-help-card ol { margin: 12px 0 0; padding-left: 20px; }
-    .mic-help-card button { width: 100%; margin-top: 12px; }
-    .mic-help-detail { margin-top: 12px !important; font-size: 12px; color: var(--muted); }
+    .mic-help-card h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      line-height: 1.4;
+    }
+    .mic-help-card p {
+      margin: 0;
+    }
+    .mic-help-card ol {
+      margin: 12px 0 0;
+      padding-left: 20px;
+    }
+    .mic-help-card button {
+      width: 100%;
+      margin-top: 12px;
+    }
+    .mic-help-detail {
+      margin-top: 12px !important;
+      font-size: 12px;
+      color: var(--muted);
+    }
 
     /* ---------- Small and sideways phones ---------- */
+    #logoutBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-log-out%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22m16 17 5-5-5-5%22 /> <path d=%22M21 12H9%22 /> <path d=%22M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4%22 /> </svg>");
+      color: var(--text);
+    }
+    #muteBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-volume-2%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z%22 /> <path d=%22M16 9a5 5 0 0 1 0 6%22 /> <path d=%22M19.364 18.364a9 9 0 0 0 0-12.728%22 /> </svg>");
+    }
+    #muteBtn.muted {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-volume-x%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z%22 /> <path d=%22m16.5 14.5 5-5%22 /> <path d=%22m16.5 9.5 5 5%22 /> </svg>");
+    }
+    #openSettingsBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-sliders-horizontal%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M10 5H3%22 /> <path d=%22M12 19H3%22 /> <path d=%22M14 3v4%22 /> <path d=%22M16 17v4%22 /> <path d=%22M21 12h-9%22 /> <path d=%22M21 19h-5%22 /> <path d=%22M21 5h-7%22 /> <path d=%22M8 10v4%22 /> <path d=%22M8 12H3%22 /> </svg>");
+    }
+    #refreshRoomsBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-refresh-cw%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8%22 /> <path d=%22M21 3v5h-5%22 /> <path d=%22M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16%22 /> <path d=%22M8 16H3v5%22 /> </svg>");
+    }
+    #refreshAdminBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-refresh-cw%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8%22 /> <path d=%22M21 3v5h-5%22 /> <path d=%22M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16%22 /> <path d=%22M8 16H3v5%22 /> </svg>");
+    }
+    #openResetFromLobbyBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-key-round%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z%22 /> <circle cx=%2216.5%22 cy=%227.5%22 r=%22.5%22 fill=%22currentColor%22 /> </svg>");
+    }
+    #accountLogoutBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-log-out%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22m16 17 5-5-5-5%22 /> <path d=%22M21 12H9%22 /> <path d=%22M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4%22 /> </svg>");
+    }
+    #loginSubmitBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-mic%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M12 19v3%22 /> <path d=%22M19 10v2a7 7 0 0 1-14 0v-2%22 /> <rect x=%229%22 y=%222%22 width=%226%22 height=%2213%22 rx=%223%22 /> </svg>");
+    }
+    #showCreateRoomBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-plus%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M5 12h14%22 /> <path d=%22M12 5v14%22 /> </svg>");
+    }
+    #wakeWordBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-audio-lines%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M2 10v3%22 /> <path d=%22M6 6v11%22 /> <path d=%22M10 3v18%22 /> <path d=%22M14 8v7%22 /> <path d=%22M18 5v13%22 /> <path d=%22M22 10v3%22 /> </svg>");
+    }
+    #antiEchoBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-shield-check%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z%22 /> <path d=%22m9 12 2 2 4-4%22 /> </svg>");
+    }
+    #beepBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-bell%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M10.268 21a2 2 0 0 0 3.464 0%22 /> <path d=%22M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326%22 /> </svg>");
+    }
+    #loopbackBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-repeat%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22m17 2 4 4-4 4%22 /> <path d=%22M3 11v-1a4 4 0 0 1 4-4h14%22 /> <path d=%22m7 22-4-4 4-4%22 /> <path d=%22M21 13v1a4 4 0 0 1-4 4H3%22 /> </svg>");
+    }
+    #navRoomsBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-mic%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M12 19v3%22 /> <path d=%22M19 10v2a7 7 0 0 1-14 0v-2%22 /> <rect x=%229%22 y=%222%22 width=%226%22 height=%2213%22 rx=%223%22 /> </svg>");
+    }
+    #navAdminBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-users%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M14 22v-1a3 3 0 0 0-3-3H5a3 3 0 0 0-3 3v1%22 /> <path d=%22M22 16v-1a3 3 0 0 0-3-3h-4%22 /> <circle cx=%2216%22 cy=%225%22 r=%223%22 /> <circle cx=%228%22 cy=%2211%22 r=%223%22 /> </svg>");
+    }
+    #deleteSelectedRoomBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-trash-2%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M10 11v6%22 /> <path d=%22M14 11v6%22 /> <path d=%22M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6%22 /> <path d=%22M3 6h18%22 /> <path d=%22M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2%22 /> </svg>");
+    }
+    #deleteCurrentRoomBtn {
+      --i: url("data:image/svg+xml,<svg class=%22lucide lucide-trash-2%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M10 11v6%22 /> <path d=%22M14 11v6%22 /> <path d=%22M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6%22 /> <path d=%22M3 6h18%22 /> <path d=%22M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2%22 /> </svg>");
+    }
+    /* ===== v2 shared structure ===== */
+    #authView .card,
+    #lobbyRoomsCard {
+      background: transparent;
+      box-shadow: none;
+      padding: 0;
+      border-radius: 0;
+    }
+    b,
+    strong,
+    .login-title,
+    .room-name-display,
+    .panel-title,
+    .account-name {
+      font-weight: var(--w-title);
+    }
+    /* icons: drawn with a mask so they survive label changes */
+    .ic::before,
+    [data-ic]::before {
+      content: "";
+      flex: none;
+      width: 20px;
+      height: 20px;
+      background: currentColor;
+      -webkit-mask: var(--i) center/contain no-repeat;
+      mask: var(--i) center/contain no-repeat;
+    }
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger-outline,
+    .btn-ghost,
+    .btn-logout {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .btn-ghost,
+    .btn-logout {
+      background: var(--fill);
+      color: var(--text);
+    }
+    .input {
+      min-height: 58px;
+      padding: 14px 20px;
+      border: 1.5px solid transparent;
+      background: var(--fill);
+      border-radius: 20px;
+    }
+    .input:focus {
+      box-shadow: none;
+      border-color: var(--ring);
+      background: #1c1b40;
+    }
+    /* hero */
+    .login-hero .logo {
+      font-size: 0;
+      margin-bottom: 14px;
+      width: 100%;
+      height: 120px;
+      background: none;
+      border-radius: 0;
+      margin: 0 0 4px;
+    }
+    /* lobby */
+    .account-actions .btn-ghost,
+    .account-actions .btn-logout {
+      width: 46px;
+      height: 46px;
+      min-height: 46px;
+      padding: 0;
+      font-size: 0;
+      gap: 0;
+      border-radius: 50%;
+    }
+    .account-actions .btn-logout {
+      color: var(--text);
+    }
+    .master-badge {
+      background: var(--soft);
+      color: var(--soft-ink);
+      font-weight: 600;
+    }
+    #lobbyRoomsCard .field-header .btn-ghost {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      font-size: 0;
+      gap: 0;
+      border-radius: 50%;
+    }
+    .room-option-icon::before {
+      content: "";
+      width: 22px;
+      height: 22px;
+      background: currentColor;
+      -webkit-mask: var(--i-wave) center/contain no-repeat;
+      mask: var(--i-wave) center/contain no-repeat;
+      position: absolute;
+      inset: 0;
+      margin: auto;
+    }
+    .room-option.selected .room-option-count {
+      color: var(--ring);
+    }
+    /* people colours */
+    .user-chip:nth-child(5n + 1),
+    .room-option:nth-child(5n + 1) {
+      --av: var(--a1);
+      --av-ink: var(--k1);
+    }
+    .user-chip:nth-child(5n + 2),
+    .room-option:nth-child(5n + 2) {
+      --av: var(--a2);
+      --av-ink: var(--k2);
+    }
+    .user-chip:nth-child(5n + 3),
+    .room-option:nth-child(5n + 3) {
+      --av: var(--a3);
+      --av-ink: var(--k3);
+    }
+    .user-chip:nth-child(5n + 4),
+    .room-option:nth-child(5n + 4) {
+      --av: var(--a4);
+      --av-ink: var(--k4);
+    }
+    .user-chip:nth-child(5n),
+    .room-option:nth-child(5n) {
+      --av: var(--a5);
+      --av-ink: var(--k5);
+    }
+    /* room */
+    .room-main .section-title {
+      display: none;
+    }
+    .pending-card #pendingList {
+      flex: 1;
+      min-width: 0;
+    }
+    .pending-name::after {
+      content: "ขอเข้าห้อง";
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .btn-approve {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    .btn-reject {
+      background: var(--fill);
+      color: var(--text);
+    }
+    /* phone-call style round controls */
+    .dock-actions .toggle-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      background: none !important;
+      border: none;
+      padding: 0;
+      color: var(--text) !important;
+      font-weight: 500;
+      position: relative;
+    }
+    .dock-actions .toggle-btn::before {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: var(--ctl);
+      -webkit-mask: none;
+      mask: none;
+      box-shadow: var(--card-shadow);
+      border: 1px solid rgba(170, 160, 255, 0.16);
+      box-sizing: border-box;
+    }
+    .dock-actions .toggle-btn::after {
+      content: "";
+      position: absolute;
+      top: 19px;
+      width: 24px;
+      height: 24px;
+      background: var(--text);
+      -webkit-mask: var(--i) center/contain no-repeat;
+      mask: var(--i) center/contain no-repeat;
+    }
+    .dock-actions .active-danger::before {
+      background: #d6338a;
+    }
+    .dock-actions .active-danger::after {
+      background: #fff;
+    }
+    .dock-actions .muted::before {
+      background: #ff8fc4;
+    }
+    .dock-actions .muted::after {
+      background: #2a0419;
+    }
+    .sheet .toggle-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: none;
+      border-radius: 20px;
+      min-height: 58px;
+    }
+    .sheet .toggle-btn.active {
+      background: #2a2766;
+      color: #d6d3ff;
+    }
+    /* D — every colour comes from the sound wave: cyan, indigo, violet, pink; emerald while listening */
+    .btn-primary,
+    .lobby-nav-btn.active,
+    .btn-approve,
+    .btn-mini.green {
+      background: var(--primary);
+      color: #fff;
+    }
+    /* gradient outlines */
+    /* sign-in mark: the wave itself */
+    .login-hero .logo svg {
+      width: 190px;
+      height: 110px;
+      filter: drop-shadow(0 0 14px rgba(140, 90, 255, 0.75));
+    }
+    .account-actions button,
+    #lobbyRoomsCard .field-header .btn-ghost {
+      background: var(--ctl);
+    }
+    /* glass mic: nothing solid between the eye and the wave */
+    .ptt-btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      padding: 2.5px;
+      background: conic-gradient(from 270deg, #38e0ff, #6366f1, #a855f7, #ec4899, #a855f7, #6366f1, #38e0ff);
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+      pointer-events: none;
+    }
+    .ptt-wrap.talking .ptt-btn::before {
+      padding: 5px;
+    }
+    .ptt-wrap.receiving .ptt-btn::before {
+      background: conic-gradient(from 270deg, #34d399, #38e0ff, #a855f7, #38e0ff, #34d399);
+      padding: 4px;
+    }
+    input[type="range"] {
+      accent-color: #a78bfa;
+    }
+    .vol-row input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+    }
+    .vol-row input[type="range"]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 9px;
+      background: var(--wave);
+    }
+    .vol-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 28px;
+      height: 28px;
+      margin-top: -10px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+    .vol-row input[type="range"]::-moz-range-track {
+      height: 8px;
+      border-radius: 9px;
+      background: var(--wave);
+    }
+    .vol-row input[type="range"]::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .room-option,
+    .room-option.selected {
+      border: 2px solid transparent;
+      padding: 10px 16px 10px 12px;
+    }
+    .btn-mini,
+    .btn-reject {
+      background: rgba(150, 140, 255, 0.16);
+    }
+    /* join requests sit just above the mic, not at the top of the screen */
+    .room-main > * {
+      flex-shrink: 0;
+    }
+    .sheet-foot {
+      padding: 12px 20px calc(14px + var(--safe-bottom));
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .ptt-hint {
+        display: block;
+      }
+    }
     @media (max-width: 359px) {
-      :root { --gutter: 12px; }
-      .auth-tab, .dock-actions .toggle-btn { font-size: 13px; }
-      .dock-actions .toggle-btn { padding: 6px 4px; }
+      :root {
+        --gutter: 12px;
+      }
+      .auth-tab,
+      .dock-actions .toggle-btn {
+        font-size: 13px;
+      }
+      .dock-actions .toggle-btn {
+        padding: 6px 4px;
+      }
     }
 
     @media (orientation: landscape) and (max-height: 500px) {
@@ -655,14 +1596,93 @@
         padding-left: env(safe-area-inset-left, 0px);
         padding-right: env(safe-area-inset-right, 0px);
       }
-      .live-stage { grid-area: 1 / 2 / 3 / 3; border-radius: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; }
-      .ptt-wrap { height: 150px; flex-shrink: 0; }
-      .ptt-hint { display: none; }
+      .live-stage {
+        grid-area: 1 / 2 / 3 / 3;
+        border-radius: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .ptt-wrap {
+        height: 150px;
+        flex-shrink: 0;
+      }
+      .ptt-hint {
+        display: none;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
-      .spinner { animation-duration: 2s !important; animation-iteration-count: infinite !important; }
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition: none !important;
+      }
+      .spinner {
+        animation-duration: 2s !important;
+        animation-iteration-count: infinite !important;
+      }
+    }
+    @media (max-height: 620px) {
+      .room-name-display {
+        font-size: 22px;
+      }
+      .user-chip .dot {
+        width: 54px;
+        height: 54px;
+      }
+      .ptt-wrap {
+        height: 178px;
+      }
+      .dock-actions .toggle-btn::before {
+        width: 52px;
+        height: 52px;
+      }
+      .dock-actions .toggle-btn::after {
+        top: 15px;
+        width: 22px;
+        height: 22px;
+      }
+      .login-hero .logo {
+        width: 88px;
+        height: 88px;
+      }
+    }
+    @media (max-height: 620px) {
+      .login-hero {
+        padding-top: 8px;
+      }
+      .login-hero .logo {
+        width: 100%;
+        height: 84px;
+      }
+      .login-hero .logo svg {
+        height: 80px;
+      }
+      .ptt-wrap {
+        height: 190px;
+      }
+      .ptt-btn svg {
+        width: 52px;
+        height: 52px;
+      }
+      .ptt-label {
+        font-size: 14px;
+        bottom: 13%;
+      }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .ptt-hint {
+        display: block;
+      }
+    }
+    @media (orientation: landscape) and (max-height: 500px) {
+      .live-stage {
+        overflow: visible;
+      }
     }
   </style>
 </head>
@@ -672,7 +1692,7 @@
     <!-- ==================== ACCOUNT AUTH SCREEN (LOGIN / REGISTER / RESET) ==================== -->
     <section id="authView">
       <div class="login-hero">
-        <div class="logo">ST</div>
+        <div class="logo"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="wg" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="22" y2="0"><stop stop-color="#38e0ff"/><stop offset=".38" stop-color="#7376ff"/><stop offset=".7" stop-color="#b46bff"/><stop offset="1" stop-color="#f45aa8"/></linearGradient></defs><path stroke="url(#wg)" d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></svg></div>
         <h1 class="login-title">ServTalk</h1>
         <p class="login-sub">เข้าสู่ระบบ สมัครสมาชิก หรือรีเซ็ตรหัสผ่านด้วย PIN 6 หลัก</p>
       </div>
@@ -690,24 +1710,24 @@
           <!-- TAB 1: ACCOUNT LOGIN -->
           <div id="authLoginForm" class="form-stack">
             <div class="field">
-              <label for="authLoginUser">ชื่อผู้ใช้ (Username)</label>
+              <label for="authLoginUser">ชื่อผู้ใช้</label>
               <input id="authLoginUser" class="input" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24" autocomplete="username" placeholder="กรอก Username" />
             </div>
             <div class="field">
-              <label for="authLoginPass">รหัสผ่าน (Password)</label>
+              <label for="authLoginPass">รหัสผ่าน</label>
               <div class="password-wrap">
                 <input id="authLoginPass" class="input" type="password" maxlength="50" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" />
-                <button id="toggleAuthLoginPw" type="button" class="eye-btn" aria-label="แสดงรหัสผ่าน">👁️</button>
+                <button id="toggleAuthLoginPw" type="button" class="eye-btn" data-ic aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
-            <button id="authLoginSubmitBtn" type="button" class="btn-primary">🔐 เข้าสู่ระบบ</button>
+            <button id="authLoginSubmitBtn" type="button" class="btn-primary">เข้าสู่ระบบ</button>
           </div>
 
           <!-- TAB 2: REGISTER (6-DIGIT EMAIL PIN) -->
           <div id="authRegisterForm" class="form-stack hidden">
             <div id="regStep1" class="form-stack">
               <div class="field">
-                <label for="regUserInput">ตั้งชื่อผู้ใช้ (Username)</label>
+                <label for="regUserInput">ตั้งชื่อผู้ใช้</label>
                 <input id="regUserInput" class="input" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24" placeholder="ภาษาอังกฤษ/ตัวเลข 3 ตัวขึ้นไป" />
               </div>
               <div class="field">
@@ -715,14 +1735,14 @@
                 <input id="regEmailInput" class="input" type="email" autocomplete="email" maxlength="80" placeholder="example@email.com" />
               </div>
               <div class="field">
-                <label for="regPassInput">ตั้งรหัสผ่าน (Password)</label>
+                <label for="regPassInput">ตั้งรหัสผ่าน</label>
                 <input id="regPassInput" class="input" type="password" autocomplete="new-password" maxlength="50" placeholder="อย่างน้อย 4 ตัวอักษร" />
               </div>
               <div class="field">
                 <label for="regPassConfirmInput">ยืนยันรหัสผ่าน</label>
                 <input id="regPassConfirmInput" class="input" type="password" autocomplete="new-password" maxlength="50" placeholder="กรอกรหัสผ่านอีกครั้ง" />
               </div>
-              <button id="regSendPinBtn" type="button" class="btn-primary">📧 ส่งรหัส PIN 6 หลักไปที่อีเมล</button>
+              <button id="regSendPinBtn" type="button" class="btn-primary">ส่งรหัส PIN 6 หลักไปที่อีเมล</button>
             </div>
 
             <div id="regStep2" class="form-stack hidden">
@@ -730,7 +1750,7 @@
                 <label for="regPinInput">กรอกรหัส PIN 6 หลักที่ได้รับทางอีเมล</label>
                 <input id="regPinInput" class="input pin-input" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="000000" />
               </div>
-              <button id="regConfirmPinBtn" type="button" class="btn-primary">✅ ยืนยัน PIN และสมัครสมาชิก</button>
+              <button id="regConfirmPinBtn" type="button" class="btn-primary">ยืนยัน PIN และสมัครสมาชิก</button>
               <button id="regBackStep1Btn" type="button" class="btn-secondary">← แก้ไขข้อมูล / ส่ง PIN ใหม่</button>
             </div>
           </div>
@@ -739,7 +1759,7 @@
           <div id="authResetForm" class="form-stack hidden">
             <div id="resetStep1" class="form-stack">
               <div class="field">
-                <label for="resetUserInput">ชื่อผู้ใช้ (Username)</label>
+                <label for="resetUserInput">ชื่อผู้ใช้</label>
                 <input id="resetUserInput" class="input" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="24" placeholder="กรอก Username ที่ต้องการเปลี่ยนรหัส" />
               </div>
               <div class="field">
@@ -750,7 +1770,7 @@
                 <label for="resetNewPassConfirmInput">ยืนยันรหัสผ่านใหม่</label>
                 <input id="resetNewPassConfirmInput" class="input" type="password" autocomplete="new-password" maxlength="50" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" />
               </div>
-              <button id="resetSendPinBtn" type="button" class="btn-primary">📧 ส่งรหัส PIN 6 หลักเพื่อยืนยัน</button>
+              <button id="resetSendPinBtn" type="button" class="btn-primary">ส่งรหัส PIN 6 หลักเพื่อยืนยัน</button>
             </div>
 
             <div id="resetStep2" class="form-stack hidden">
@@ -758,7 +1778,7 @@
                 <label for="resetPinInput">กรอกรหัส PIN 6 หลักที่ส่งไปยังอีเมลของคุณ</label>
                 <input id="resetPinInput" class="input pin-input" type="text" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="000000" />
               </div>
-              <button id="resetConfirmPinBtn" type="button" class="btn-primary">✅ ยืนยัน PIN และเปลี่ยนรหัสผ่าน</button>
+              <button id="resetConfirmPinBtn" type="button" class="btn-primary">ยืนยัน PIN และเปลี่ยนรหัสผ่าน</button>
               <button id="resetBackStep1Btn" type="button" class="btn-secondary">← กลับไปแก้ไข / ส่ง PIN ใหม่</button>
             </div>
           </div>
@@ -771,22 +1791,22 @@
       <div class="account-bar">
         <div class="account-id">
           <div class="account-name">
-            <span id="accountNameDisplay">👤 User</span>
-            <span id="accountRoleBadge" class="master-badge hidden">👑 Master</span>
+            <span id="accountNameDisplay">User</span>
+            <span id="accountRoleBadge" class="master-badge hidden">Master</span>
           </div>
           <div id="accountEmailDisplay" class="account-email"></div>
         </div>
         <div class="account-actions">
-          <button id="openResetFromLobbyBtn" type="button" class="btn-ghost">เปลี่ยนรหัส</button>
-          <button id="accountLogoutBtn" type="button" class="btn-logout">ออกระบบ</button>
+          <button id="openResetFromLobbyBtn" data-ic type="button" class="btn-ghost">เปลี่ยนรหัส</button>
+          <button id="accountLogoutBtn" data-ic type="button" class="btn-logout">ออกระบบ</button>
         </div>
       </div>
 
       <!-- Master Navigation Bar (Visible only to Master) -->
       <div id="masterNavBar" class="lobby-nav hidden">
-        <button id="navRoomsBtn" type="button" class="lobby-nav-btn active">🎙️ ห้องสนทนา</button>
-        <button id="navAdminBtn" type="button" class="lobby-nav-btn">
-          <span>👑 จัดการผู้ใช้</span>
+        <button id="navRoomsBtn" data-ic type="button" class="lobby-nav-btn active">ห้องสนทนา</button>
+        <button id="navAdminBtn" data-ic type="button" class="lobby-nav-btn">
+          <span>จัดการผู้ใช้</span>
           <span id="pendingUsersBadge" class="badge-count hidden">0</span>
         </button>
       </div>
@@ -796,7 +1816,7 @@
         <div class="form-stack">
           <div class="panel-head">
             <div class="panel-title">จัดการผู้ใช้และกลุ่ม</div>
-            <button id="refreshAdminBtn" type="button" class="btn-ghost">🔄 รีเฟรช</button>
+            <button id="refreshAdminBtn" data-ic type="button" class="btn-ghost">รีเฟรช</button>
           </div>
 
           <div id="adminAlert" class="alert-box hidden"></div>
@@ -827,7 +1847,7 @@
             <div class="field">
               <div class="field-header">
                 <span id="roomListLabel" class="field-label">เลือกห้องสนทนา</span>
-                <button id="refreshRoomsBtn" type="button" class="btn-ghost">🔄 รีเฟรชห้อง</button>
+                <button id="refreshRoomsBtn" data-ic type="button" class="btn-ghost">รีเฟรชห้อง</button>
               </div>
               <div id="roomList" class="room-list" role="radiogroup" aria-labelledby="roomListLabel"></div>
               <select id="roomSelect" class="select" aria-label="เลือกห้องสนทนา">
@@ -836,19 +1856,19 @@
             </div>
 
             <div class="field">
-              <label for="loginPasswordInput">รหัสห้อง (Room Password)</label>
+              <label for="loginPasswordInput">รหัสห้อง</label>
               <div class="password-wrap">
                 <input id="loginPasswordInput" class="input" type="password" maxlength="50" placeholder="กรอกรหัสห้อง" />
-                <button id="toggleLoginPwBtn" type="button" class="eye-btn" aria-label="แสดงรหัสผ่าน">👁️</button>
+                <button id="toggleLoginPwBtn" type="button" class="eye-btn" data-ic aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
 
-            <button id="loginSubmitBtn" type="button" class="btn-primary">🎙️ เข้าสู่ห้องสนทนา</button>
+            <button id="loginSubmitBtn" data-ic type="button" class="btn-primary">เข้าห้อง</button>
 
             <div class="divider">หรือ</div>
 
-            <button id="showCreateRoomBtn" type="button" class="btn-secondary">➕ สร้างห้องใหม่</button>
-            <button id="deleteSelectedRoomBtn" type="button" class="btn-danger-outline hidden">🗑️ ลบห้องที่เลือก (Master)</button>
+            <button id="showCreateRoomBtn" data-ic type="button" class="btn-secondary">สร้างห้องใหม่</button>
+            <button id="deleteSelectedRoomBtn" data-ic type="button" class="btn-danger-outline hidden">ลบห้องที่เลือก</button>
           </div>
 
           <!-- CREATE NEW ROOM FORM -->
@@ -862,15 +1882,15 @@
               <label for="newRoomPasswordInput">ตั้งรหัสห้อง (Password)</label>
               <div class="password-wrap">
                 <input id="newRoomPasswordInput" class="input" type="password" maxlength="50" placeholder="ตั้งรหัสผ่านสำหรับเข้าห้อง (เว้นว่างได้ถ้าเปิดสาธารณะ)" />
-                <button id="toggleNewPwBtn" type="button" class="eye-btn" aria-label="แสดงรหัสผ่าน">👁️</button>
+                <button id="toggleNewPwBtn" type="button" class="eye-btn" data-ic aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
 
             <div class="checkbox-row">
-              <span>🛡️ สมาชิกทุกคนต้องได้รับอนุมัติจากผู้สร้างห้องก่อนจึงจะเข้าห้องได้</span>
+              <span>สมาชิกทุกคนต้องได้รับอนุมัติจากผู้สร้างห้องก่อนจึงจะเข้าห้องได้</span>
             </div>
 
-            <button id="createSubmitBtn" type="button" class="btn-primary">✅ สร้างห้องและเข้าใช้งานทันที</button>
+            <button id="createSubmitBtn" type="button" class="btn-primary">สร้างห้องและเข้าใช้งานทันที</button>
             <button id="backToJoinBtn" type="button" class="btn-secondary">← กลับไปหน้าเลือกห้อง</button>
           </div>
         </div>
@@ -898,10 +1918,9 @@
               <span class="status-dot"></span>
               <span id="statusText">กำลังเชื่อมต่อ...</span>
             </div>
-            <div id="modePill" class="status-pill">☁️ GAS Relay</div>
+            <div id="modePill" class="status-pill">ผ่านเซิร์ฟเวอร์</div>
           </div>
         </div>
-        <button id="logoutBtn" type="button" class="btn-logout">ออกห้อง</button>
       </header>
 
       <div class="room-main">
@@ -913,7 +1932,7 @@
         <!-- Host Approval Requests Panel (Only visible to Room Creator) -->
         <div id="pendingPanel" class="pending-card hidden">
           <div class="section-title">
-            <span>🔔 คำขอเข้าห้อง</span>
+            <span>คำขอเข้าห้อง</span>
             <span id="pendingCount">0 คน</span>
           </div>
           <div id="pendingList"></div>
@@ -933,17 +1952,17 @@
 
       <!-- PTT dock -->
       <div class="live-stage">
-        <div id="speakingStatus" class="speaking-status">พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด</div>
+        <div id="speakingStatus" class="speaking-status">พร้อมคุยแล้ว</div>
 
         <div id="pttWrap" class="ptt-wrap">
-          <button id="pttBtn" type="button" class="ptt-btn" aria-label="กดค้างเพื่อพูด">
+          <button id="pttBtn" type="button" class="ptt-btn" aria-label="แตะเพื่อเปิดไมค์">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="2.5" width="6" height="11" rx="3" />
               <path d="M5 10.5a7 7 0 0 0 14 0" />
               <line x1="12" y1="17.5" x2="12" y2="21.5" />
               <line x1="8.5" y1="21.5" x2="15.5" y2="21.5" />
             </svg>
-            <span id="pttLabel" class="ptt-label">กดค้างเพื่อพูด</span>
+            <span id="pttLabel" class="ptt-label">แตะเพื่อเปิดไมค์</span>
           </button>
           <canvas id="waveCanvas" class="wave-canvas"></canvas>
         </div>
@@ -951,10 +1970,12 @@
         <div class="ptt-hint">บนคอมพิวเตอร์ กดปุ่ม <b>Space</b> ค้างไว้เพื่อพูดได้</div>
 
         <div class="dock-actions">
-          <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
-          <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
-          <button id="openSettingsBtn" type="button" class="toggle-btn" aria-haspopup="dialog">⚙️ ตั้งค่า</button>
+          <button id="logoutBtn" data-ic type="button" class="toggle-btn">ออกห้อง</button>
+          <button id="openSettingsBtn" data-ic type="button" class="toggle-btn" aria-haspopup="dialog">ตั้งค่า</button>
+          <button id="muteBtn" data-ic type="button" class="toggle-btn">ลำโพง: เปิด</button>
         </div>
+        <!-- Tapping the mic does this now; the voice code still updates this button -->
+        <button id="lockMicBtn" type="button" class="hidden">ล็อกไมค์</button>
       </div>
     </section>
   </div>
@@ -964,13 +1985,12 @@
     <div class="sheet-panel">
       <div class="sheet-head">
         <h2 id="settingsTitle">ตั้งค่าเสียง</h2>
-        <button id="closeSettingsBtn" type="button" class="btn-ghost">เสร็จ</button>
       </div>
       <div class="sheet-body">
         <!-- Voice commands (the Calibrate button belongs here) -->
         <div class="sheet-section">
           <div class="section-title"><span>คำสั่งเสียง</span></div>
-          <button id="wakeWordBtn" type="button" class="toggle-btn active">🗣️ คำสั่งเสียง: เปิด</button>
+          <button id="wakeWordBtn" data-ic type="button" class="toggle-btn active">คำสั่งเสียง: เปิด</button>
         </div>
 
         <div class="sheet-section">
@@ -986,10 +2006,10 @@
             <span id="noiseGateVal">30%</span>
           </div>
           <div class="controls-grid">
-            <button id="antiEchoBtn" type="button" class="toggle-btn active">🛡️ กัน Echo: เปิด</button>
-            <button id="beepBtn" type="button" class="toggle-btn active">🔔 เสียงบี๊บ: เปิด</button>
+            <button id="antiEchoBtn" data-ic type="button" class="toggle-btn active">กัน Echo: เปิด</button>
+            <button id="beepBtn" data-ic type="button" class="toggle-btn active">เสียงบี๊บ: เปิด</button>
           </div>
-          <button id="loopbackBtn" type="button" class="toggle-btn">🔁 ทดสอบเสียงตัวเอง</button>
+          <button id="loopbackBtn" data-ic type="button" class="toggle-btn">ทดสอบเสียงตัวเอง</button>
         </div>
 
         <div class="sheet-section">
@@ -1000,8 +2020,9 @@
           <div id="logList" class="log-list"></div>
         </div>
 
-        <button id="deleteCurrentRoomBtn" type="button" class="btn-danger-outline hidden">🗑️ ลบห้อง</button>
+        <button id="deleteCurrentRoomBtn" data-ic type="button" class="btn-danger-outline hidden">ลบห้อง</button>
       </div>
+      <div class="sheet-foot"><button id="closeSettingsBtn" type="button" class="btn-primary">เสร็จ</button></div>
     </div>
   </div>
 
@@ -1012,9 +2033,9 @@
       <h2 id="micHelpTitle"></h2>
       <p id="micHelpText"></p>
       <ol id="micHelpSteps"></ol>
-      <button id="micHelpOpenBtn" class="btn-primary" type="button">🌐 เปิดในเบราว์เซอร์</button>
-      <button id="micHelpRetryBtn" class="btn-primary" type="button">🎙️ ลองเปิดไมค์อีกครั้ง</button>
-      <button id="micHelpCopyBtn" class="btn-secondary" type="button">📋 คัดลอกลิงก์</button>
+      <button id="micHelpOpenBtn" class="btn-primary" type="button">เปิดในเบราว์เซอร์</button>
+      <button id="micHelpRetryBtn" class="btn-primary" type="button">ลองเปิดไมค์อีกครั้ง</button>
+      <button id="micHelpCopyBtn" class="btn-secondary" type="button">คัดลอกลิงก์</button>
       <button id="micHelpCloseBtn" class="btn-ghost" type="button">ปิด</button>
       <p id="micHelpDetail" class="mic-help-detail"></p>
     </div>
@@ -1078,6 +2099,7 @@
       const PRESENCE_INTERVAL_MS = 4000;
       const NOISE_GATE_RMS = 0.011;       // Suppress faint room echo & background noise
       const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
+      const MIC_TAP_MS = 300;             // A shorter press on the mic opens it hands-free; a longer one is hold-to-talk
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
       const CMD_MIC_ON = 'ServTalk turn on the microphone';
       const CMD_MIC_OFF = 'ServTalk turn off the microphone';
@@ -1405,7 +2427,7 @@
         roomView.classList.add('hidden');
         loginView.classList.remove('hidden');
 
-        accountNameDisplay.textContent = '👤 ' + (currentUser ? currentUser.username : userName);
+        accountNameDisplay.textContent = '' + (currentUser ? currentUser.username : userName);
         accountEmailDisplay.textContent = currentUser && currentUser.email ? currentUser.email : '';
         accountRoleBadge.classList.toggle('hidden', !isMasterUser());
         deleteSelectedRoomBtn.classList.toggle('hidden', !isMasterUser());
@@ -1454,7 +2476,7 @@
       async function loadMasterAdminData() {
         if (!isMasterUser()) return;
         refreshAdminBtn.disabled = true;
-        refreshAdminBtn.textContent = '⏳...';
+        refreshAdminBtn.textContent = '...';
         try {
           const [uRes, rRes] = await Promise.all([
             gasPost({ action: 'listUsers', username: currentUser.username, authToken: authToken }),
@@ -1471,7 +2493,7 @@
           showAdminAlert('โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่');
         } finally {
           refreshAdminBtn.disabled = false;
-          refreshAdminBtn.textContent = '🔄 รีเฟรช';
+          refreshAdminBtn.textContent = 'รีเฟรช';
         }
       }
 
@@ -1491,16 +2513,16 @@
         // 1. Pending Users
         adminPendingList.innerHTML = '';
         if (pendingUsers.length === 0) {
-          adminPendingList.innerHTML = '<div class="empty-state">✅ ไม่มีผู้สมัครรออนุมัติในขณะนี้</div>';
+          adminPendingList.innerHTML = '<div class="empty-state">ไม่มีผู้สมัครรออนุมัติในขณะนี้</div>';
         } else {
           pendingUsers.forEach(function (u) {
             const card = document.createElement('div');
             card.className = 'admin-item';
             card.innerHTML =
               '<div class="admin-item-top">' +
-                '<div><div class="admin-item-title">👤 ' + escapeHtml(u.username) + '</div>' +
-                '<div class="admin-item-sub">📧 ' + escapeHtml(u.email) + '</div></div>' +
-                '<span class="pill-pending">⏳ รออนุมัติ</span>' +
+                '<div><div class="admin-item-title">' + escapeHtml(u.username) + '</div>' +
+                '<div class="admin-item-sub">' + escapeHtml(u.email) + '</div></div>' +
+                '<span class="pill-pending">รออนุมัติ</span>' +
               '</div>';
             const acts = document.createElement('div');
             acts.className = 'admin-item-actions';
@@ -1508,19 +2530,19 @@
             const btnUser = document.createElement('button');
             btnUser.type = 'button';
             btnUser.className = 'btn-mini green';
-            btnUser.textContent = '✅ อนุมัติเป็น User';
+            btnUser.textContent = 'อนุมัติเป็น User';
             btnUser.addEventListener('click', function () { masterApproveUser(u.username, true, 'User'); });
 
             const btnMaster = document.createElement('button');
             btnMaster.type = 'button';
             btnMaster.className = 'btn-mini amber';
-            btnMaster.textContent = '👑 อนุมัติเป็น Master';
+            btnMaster.textContent = 'อนุมัติเป็น Master';
             btnMaster.addEventListener('click', function () { masterApproveUser(u.username, true, 'Master'); });
 
             const btnReject = document.createElement('button');
             btnReject.type = 'button';
             btnReject.className = 'btn-mini red';
-            btnReject.textContent = '❌ ปฏิเสธ';
+            btnReject.textContent = 'ปฏิเสธ';
             btnReject.addEventListener('click', function () { masterApproveUser(u.username, false, 'User'); });
 
             acts.appendChild(btnUser);
@@ -1543,8 +2565,8 @@
             card.className = 'admin-item';
             card.innerHTML =
               '<div class="admin-item-top">' +
-                '<div><div class="admin-item-title">' + (isM ? '👑 ' : '👤 ') + escapeHtml(u.username) + (isSelf ? ' (คุณ)' : '') + '</div>' +
-                '<div class="admin-item-sub">📧 ' + escapeHtml(u.email) + ' • สิทธิ์: <b>' + escapeHtml(u.role) + '</b></div></div>' +
+                '<div><div class="admin-item-title">' + (isM ? '' : '') + escapeHtml(u.username) + (isSelf ? ' (คุณ)' : '') + '</div>' +
+                '<div class="admin-item-sub">' + escapeHtml(u.email) + ' • สิทธิ์: <b>' + escapeHtml(u.role) + '</b></div></div>' +
                 '<span class="' + (u.status === 'approved' ? 'pill-approved' : 'pill-pending') + '">' + (u.status === 'approved' ? 'ใช้งานได้' : 'รออนุมัติ') + '</span>' +
               '</div>';
 
@@ -1555,7 +2577,7 @@
               const toggleRoleBtn = document.createElement('button');
               toggleRoleBtn.type = 'button';
               toggleRoleBtn.className = 'btn-mini amber';
-              toggleRoleBtn.textContent = isM ? 'เปลี่ยนเป็น User' : '👑 ตั้งเป็น Master';
+              toggleRoleBtn.textContent = isM ? 'เปลี่ยนเป็น User' : 'ตั้งเป็น Master';
               toggleRoleBtn.addEventListener('click', function () {
                 masterChangeRole(u.username, isM ? 'User' : 'Master');
               });
@@ -1563,7 +2585,7 @@
               const delBtn = document.createElement('button');
               delBtn.type = 'button';
               delBtn.className = 'btn-mini red';
-              delBtn.textContent = '🗑️ ลบ User';
+              delBtn.textContent = 'ลบ User';
               delBtn.addEventListener('click', function () { masterDeleteUser(u.username); });
 
               acts.appendChild(toggleRoleBtn);
@@ -1584,7 +2606,7 @@
             card.className = 'admin-item';
             card.innerHTML =
               '<div class="admin-item-top">' +
-                '<div><div class="admin-item-title">' + (r.hasPassword ? '🔒 ' : '🛡️ ') + escapeHtml(r.name) + '</div>' +
+                '<div><div class="admin-item-title">' + (r.hasPassword ? '' : '') + escapeHtml(r.name) + '</div>' +
                 '<div class="admin-item-sub">สร้างโดย: ' + escapeHtml(r.createdBy || '-') + ' • ออนไลน์ ' + (r.onlineCount || 0) + ' คน</div></div>' +
               '</div>';
             const acts = document.createElement('div');
@@ -1592,7 +2614,7 @@
             const delRoomBtn = document.createElement('button');
             delRoomBtn.type = 'button';
             delRoomBtn.className = 'btn-mini red';
-            delRoomBtn.textContent = '🗑️ ลบกลุ่มนี้';
+            delRoomBtn.textContent = 'ลบกลุ่มนี้';
             delRoomBtn.addEventListener('click', async function () {
               await handleDeleteRoom(r.id, r.name);
               loadMasterAdminData();
@@ -1627,7 +2649,7 @@
           }
           adminUsersCache = res.users || [];
           renderMasterAdminLists();
-          showAdminAlert(approve ? ('✅ อนุมัติ ' + targetUsername + ' (' + role + ') แล้ว') : ('❌ ปฏิเสธคำขอของ ' + targetUsername + ' แล้ว'), true);
+          showAdminAlert(approve ? ('อนุมัติ ' + targetUsername + ' (' + role + ') แล้ว') : ('ปฏิเสธคำขอของ ' + targetUsername + ' แล้ว'), true);
         } catch (err) {
           showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         }
@@ -1649,7 +2671,7 @@
           }
           adminUsersCache = res.users || [];
           renderMasterAdminLists();
-          showAdminAlert('✅ เปลี่ยนสิทธิ์ ' + targetUsername + ' เป็น ' + newRole + ' แล้ว', true);
+          showAdminAlert('เปลี่ยนสิทธิ์ ' + targetUsername + ' เป็น ' + newRole + ' แล้ว', true);
         } catch (err) {
           showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         }
@@ -1671,7 +2693,7 @@
           }
           adminUsersCache = res.users || [];
           renderMasterAdminLists();
-          showAdminAlert('✅ ลบผู้ใช้ ' + targetUsername + ' เรียบร้อยแล้ว', true);
+          showAdminAlert('ลบผู้ใช้ ' + targetUsername + ' เรียบร้อยแล้ว', true);
         } catch (err) {
           showAdminAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         }
@@ -1687,7 +2709,7 @@
         }
         ensureAudioContext();
         authLoginSubmitBtn.disabled = true;
-        authLoginSubmitBtn.textContent = '⏳ กำลังเข้าสู่ระบบ...';
+        authLoginSubmitBtn.textContent = 'กำลังเข้าสู่ระบบ...';
         try {
           const res = await gasPost({ action: 'loginUser', username: u, password: p });
           if (!res || !res.ok) {
@@ -1701,7 +2723,7 @@
           showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         } finally {
           authLoginSubmitBtn.disabled = false;
-          authLoginSubmitBtn.textContent = '🔐 เข้าสู่ระบบ';
+          authLoginSubmitBtn.textContent = 'เข้าสู่ระบบ';
         }
       }
 
@@ -1720,7 +2742,7 @@
           return;
         }
         regSendPinBtn.disabled = true;
-        regSendPinBtn.textContent = '⏳ กำลังส่งรหัส PIN 6 หลัก...';
+        regSendPinBtn.textContent = 'กำลังส่งรหัส PIN 6 หลัก...';
         try {
           const res = await gasPost({
             action: 'requestRegisterPin',
@@ -1737,12 +2759,12 @@
           regStep2.classList.remove('hidden');
           regPinInput.value = '';
           regPinInput.focus();
-          showAuthAlert('✅ ' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว กรุณาตรวจสอบกล่องจดหมาย'), true);
+          showAuthAlert('' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว กรุณาตรวจสอบกล่องจดหมาย'), true);
         } catch (err) {
           showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         } finally {
           regSendPinBtn.disabled = false;
-          regSendPinBtn.textContent = '📧 ส่งรหัส PIN 6 หลักไปที่อีเมล';
+          regSendPinBtn.textContent = 'ส่งรหัส PIN 6 หลักไปที่อีเมล';
         }
       }
 
@@ -1755,7 +2777,7 @@
         }
         ensureAudioContext();
         regConfirmPinBtn.disabled = true;
-        regConfirmPinBtn.textContent = '⏳ กำลังยืนยันและบันทึกข้อมูล...';
+        regConfirmPinBtn.textContent = 'กำลังยืนยันและบันทึกข้อมูล...';
         try {
           const res = await gasPost({
             action: 'confirmRegister',
@@ -1775,7 +2797,7 @@
           regPinInput.value = '';
           if (res.pendingMasterApproval) {
             switchAuthTab('login');
-            showAuthAlert('✅ ' + (res.message || 'ยืนยัน PIN สำเร็จ! กำลังรอ Master อนุมัติบัญชีของคุณ'), true);
+            showAuthAlert('' + (res.message || 'ยืนยัน PIN สำเร็จ! กำลังรอ Master อนุมัติบัญชีของคุณ'), true);
             return;
           }
           saveAuthSession(res.user, res.authToken);
@@ -1784,7 +2806,7 @@
           showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         } finally {
           regConfirmPinBtn.disabled = false;
-          regConfirmPinBtn.textContent = '✅ ยืนยัน PIN และสมัครสมาชิก';
+          regConfirmPinBtn.textContent = 'ยืนยัน PIN และสมัครสมาชิก';
         }
       }
 
@@ -1802,7 +2824,7 @@
           return;
         }
         resetSendPinBtn.disabled = true;
-        resetSendPinBtn.textContent = '⏳ กำลังส่งรหัส PIN 6 หลัก...';
+        resetSendPinBtn.textContent = 'กำลังส่งรหัส PIN 6 หลัก...';
         try {
           const res = await gasPost({
             action: 'requestResetPin',
@@ -1818,12 +2840,12 @@
           resetStep2.classList.remove('hidden');
           resetPinInput.value = '';
           resetPinInput.focus();
-          showAuthAlert('✅ ' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว'), true);
+          showAuthAlert('' + (res.message || 'ส่งรหัส PIN 6 หลักไปที่อีเมลแล้ว'), true);
         } catch (err) {
           showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         } finally {
           resetSendPinBtn.disabled = false;
-          resetSendPinBtn.textContent = '📧 ส่งรหัส PIN 6 หลักเพื่อยืนยัน';
+          resetSendPinBtn.textContent = 'ส่งรหัส PIN 6 หลักเพื่อยืนยัน';
         }
       }
 
@@ -1835,7 +2857,7 @@
           return;
         }
         resetConfirmPinBtn.disabled = true;
-        resetConfirmPinBtn.textContent = '⏳ กำลังเปลี่ยนรหัสผ่าน...';
+        resetConfirmPinBtn.textContent = 'กำลังเปลี่ยนรหัสผ่าน...';
         try {
           const res = await gasPost({
             action: 'confirmResetPassword',
@@ -1853,12 +2875,12 @@
           resetPinInput.value = '';
           authLoginUser.value = pendingResetUsername || resetUserInput.value.trim();
           switchAuthTab('login');
-          showAuthAlert('✅ เปลี่ยนรหัสผ่านสำเร็จ! กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่', true);
+          showAuthAlert('เปลี่ยนรหัสผ่านสำเร็จ! กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่', true);
         } catch (err) {
           showAuthAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
         } finally {
           resetConfirmPinBtn.disabled = false;
-          resetConfirmPinBtn.textContent = '✅ ยืนยัน PIN และเปลี่ยนรหัสผ่าน';
+          resetConfirmPinBtn.textContent = 'ยืนยัน PIN และเปลี่ยนรหัสผ่าน';
         }
       }
 
@@ -1882,7 +2904,7 @@
           if (inRoom && roomId === targetRoomId) {
             exitVoiceRoom();
           } else {
-            showLoginAlert('✅ ลบห้องเรียบร้อยแล้ว', true);
+            showLoginAlert('ลบห้องเรียบร้อยแล้ว', true);
             loadRoomList();
           }
         } catch (err) {
@@ -1930,7 +2952,7 @@
       // ==================== Login & Room Registry ====================
       async function loadRoomList(selectRoomId) {
         refreshRoomsBtn.disabled = true;
-        refreshRoomsBtn.textContent = '⏳ กำลังโหลด...';
+        refreshRoomsBtn.textContent = 'กำลังโหลด...';
         try {
           const res = await gasGet({ action: 'rooms' });
           if (!res || !res.ok || !Array.isArray(res.rooms)) {
@@ -1942,7 +2964,7 @@
           roomSelect.innerHTML = '';
 
           if (availableRooms.length === 0) {
-            roomSelect.innerHTML = '<option value="">ยังไม่มีห้องในระบบ — กด "➕ สร้างห้องใหม่" ด้านล่าง</option>';
+            roomSelect.innerHTML = '<option value="">ยังไม่มีห้องในระบบ — กด "สร้างห้องใหม่" ด้านล่าง</option>';
           } else {
             availableRooms.forEach(function (r) {
               const opt = document.createElement('option');
@@ -1960,7 +2982,7 @@
           showLoginAlert('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อดึงรายชื่อห้องได้');
         } finally {
           refreshRoomsBtn.disabled = false;
-          refreshRoomsBtn.textContent = '🔄 รีเฟรชห้อง';
+          refreshRoomsBtn.textContent = 'รีเฟรชห้อง';
         }
       }
 
@@ -1994,7 +3016,7 @@
         ensureAudioContext();
 
         loginSubmitBtn.disabled = true;
-        loginSubmitBtn.textContent = '⏳ กำลังตรวจสอบและเข้าห้อง...';
+        loginSubmitBtn.textContent = 'กำลังตรวจสอบและเข้าห้อง...';
         try {
           const res = await gasPost({
             action: 'join',
@@ -2018,7 +3040,7 @@
           showLoginAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
         } finally {
           loginSubmitBtn.disabled = false;
-          loginSubmitBtn.textContent = '🎙️ เข้าสู่ห้องสนทนา';
+          loginSubmitBtn.textContent = 'เข้าห้อง';
         }
       }
 
@@ -2043,7 +3065,7 @@
 
         const newPass = newRoomPasswordInput.value.trim();
         createSubmitBtn.disabled = true;
-        createSubmitBtn.textContent = '⏳ กำลังสร้างห้อง...';
+        createSubmitBtn.textContent = 'กำลังสร้างห้อง...';
         try {
           const created = await gasPost({
             action: 'createRoom',
@@ -2084,7 +3106,7 @@
           showLoginAlert('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
         } finally {
           createSubmitBtn.disabled = false;
-          createSubmitBtn.textContent = '✅ สร้างห้องและเข้าใช้งานทันที';
+          createSubmitBtn.textContent = 'สร้างห้องและเข้าใช้งานทันที';
         }
       }
 
@@ -2185,7 +3207,7 @@
 
           const nameEl = document.createElement('div');
           nameEl.className = 'pending-name';
-          nameEl.textContent = '👤 ' + req.name;
+          nameEl.textContent = '' + req.name;
 
           const actions = document.createElement('div');
           actions.className = 'pending-actions';
@@ -2193,7 +3215,7 @@
           const okBtn = document.createElement('button');
           okBtn.type = 'button';
           okBtn.className = 'btn-approve';
-          okBtn.textContent = '✅ อนุมัติ';
+          okBtn.textContent = 'อนุมัติ';
           okBtn.addEventListener('click', function () {
             handleApproveDecision(req.id, req.name, true, okBtn);
           });
@@ -2201,7 +3223,7 @@
           const noBtn = document.createElement('button');
           noBtn.type = 'button';
           noBtn.className = 'btn-reject';
-          noBtn.textContent = '❌ ปฏิเสธ';
+          noBtn.textContent = 'ปฏิเสธ';
           noBtn.addEventListener('click', function () {
             handleApproveDecision(req.id, req.name, false, noBtn);
           });
@@ -2229,7 +3251,7 @@
             approve: approve
           });
           if (res && res.ok) {
-            addLog(approve ? ('✅ อนุมัติ ' + targetName + ' เข้าห้องแล้ว') : ('❌ ปฏิเสธ ' + targetName));
+            addLog(approve ? ('อนุมัติ ' + targetName + ' เข้าห้องแล้ว') : ('ปฏิเสธ ' + targetName));
             renderPendingRequests(res.pendingRequests || []);
           }
         } catch (err) {}
@@ -2252,8 +3274,8 @@
         waitingView.classList.add('hidden');
         roomView.classList.remove('hidden');
 
-        currentRoomTitle.textContent = (roomHasPassword ? '🔒 ' : (joinRes.requireApproval ? '🛡️ ' : '🌐 ')) + roomName;
-        currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  👑 ผู้สร้างห้อง' : '') + (isMasterUser() ? '  [Master]' : '');
+        currentRoomTitle.textContent = (roomHasPassword ? '' : (joinRes.requireApproval ? '' : '')) + roomName;
+        currentUserSub.textContent = 'ผู้พูด: ' + userName + (isHost ? '  ผู้สร้างห้อง' : '') + (isMasterUser() ? '  [Master]' : '');
         deleteCurrentRoomBtn.classList.toggle('hidden', !isMasterUser());
         roomBadge.textContent = 'Room: ' + roomName;
         logList.innerHTML = '';
@@ -2262,7 +3284,7 @@
         syncPeersWithUsers(joinRes.users || []);
         renderUsers(joinRes.users || []);
         renderPendingRequests(joinRes.pendingRequests || []);
-        addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
+        addLog('เข้าห้อง "' + roomName + '" แล้ว');
 
         // Start voice command listener & futuristic waveform canvas
         startWaveVisualizer();
@@ -2364,10 +3386,10 @@
           if (SR && 'processLocally' in SR.prototype) {
             // Language pack missing or its download failed: the button tries again
             localSpeechReady = null;
-            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
-            addLog('⚠️ ยังเปิดคำสั่งเสียงแบบในเครื่องไม่ได้ กดปุ่มคำสั่งเสียงเพื่อลองใหม่');
+            wakeWordBtn.textContent = 'คำสั่งเสียง: ปิด';
+            addLog('ยังเปิดคำสั่งเสียงแบบในเครื่องไม่ได้ กดปุ่มคำสั่งเสียงเพื่อลองใหม่');
           } else {
-            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ใช้ไม่ได้บนเครื่องนี้';
+            wakeWordBtn.textContent = 'คำสั่งเสียง: ใช้ไม่ได้บนเครื่องนี้';
             wakeWordBtn.title = 'เบราว์เซอร์นี้ต้องส่งเสียงไปประมวลผลภายนอก จึงปิดไว้';
             wakeWordBtn.disabled = true;
           }
@@ -2421,8 +3443,8 @@
               if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
                 isWakeWordEnabled = false;
                 wakeWordBtn.classList.remove('active');
-                wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
-                addLog('⚠️ กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง');
+                wakeWordBtn.textContent = 'คำสั่งเสียง: ปิด';
+                addLog('กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง');
               }
             };
 
@@ -2455,7 +3477,7 @@
           const state = await SR.available(options);
           if (state === 'available') return true;
           if (state === 'unavailable') return false;
-          addLog('⏳ กำลังดาวน์โหลดตัวฟังคำสั่งเสียงมาไว้ในเครื่อง');
+          addLog('กำลังดาวน์โหลดตัวฟังคำสั่งเสียงมาไว้ในเครื่อง');
           return await SR.install(options);
         } catch (e) {
           return false;
@@ -2475,7 +3497,7 @@
 
       async function onVoiceCloseMicTriggered() {
         if (!inRoom || !isTalking) return;
-        addLog('🗣️ ได้ยินคำสั่ง "' + CMD_MIC_OFF + '" → ปิดไมค์แล้ว');
+        addLog('ได้ยินคำสั่ง "' + CMD_MIC_OFF + '" → ปิดไมค์แล้ว');
         stopTalking();
         await playDoubleBeep(880, 520);
       }
@@ -2486,9 +3508,9 @@
         stopWakeWordListener();
         ensureAudioContext();
 
-        addLog('🗣️ ได้ยินคำสั่ง "' + CMD_MIC_ON + '" → 🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
+        addLog('ได้ยินคำสั่ง "' + CMD_MIC_ON + '" → ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
         speakingStatus.className = 'speaking-status active';
-        speakingStatus.textContent = '🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว...';
+        speakingStatus.textContent = 'ปี๊บ-ปี๊บ เปิดไมค์แล้ว...';
 
         // Give mobile/OS audio session 150ms to release SpeechRecognition, then play 2 crisp beeps
         await new Promise(function (r) { setTimeout(r, 150); });
@@ -2500,7 +3522,7 @@
         isVoiceActivated = true;
         isMicLocked = true;
         lockMicBtn.classList.add('active-danger');
-        lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
+        lockMicBtn.textContent = 'ปิดไมค์';
         lastVoiceDetectedAt = Date.now();
         await startTalking();
 
@@ -2524,13 +3546,13 @@
           const silentMs = Date.now() - lastVoiceDetectedAt;
           if (silentMs >= WAKE_SILENCE_TIMEOUT_MS) {
             stopSilenceAutoOffMonitor();
-            addLog('⏱️ ไม่มีเสียงพูดเกิน 10 วินาที — ปิดไมค์อัตโนมัติ');
+            addLog('ไม่มีเสียงพูดเกิน 10 วินาที — ปิดไมค์อัตโนมัติ');
             stopTalking();
             return;
           }
           if (silentMs >= 2000) {
             const remainSec = Math.max(1, Math.ceil((WAKE_SILENCE_TIMEOUT_MS - silentMs) / 1000));
-            speakingStatus.textContent = '🎙️ เปิดไมค์อัตโนมัติ — ปิดใน ' + remainSec + ' วิ หากไม่พูด';
+            speakingStatus.textContent = 'เปิดไมค์อัตโนมัติ — ปิดใน ' + remainSec + ' วิ หากไม่พูด';
           }
         }, 250);
       }
@@ -2928,13 +3950,13 @@
 
         if (otherIds.length > 0 && p2pCount === otherIds.length) {
           modePill.className = 'status-pill p2p';
-          modePill.textContent = '⚡ P2P สด (~0.1s)';
+          modePill.textContent = 'P2P สด (~0.1s)';
         } else if (p2pCount > 0) {
           modePill.className = 'status-pill p2p';
-          modePill.textContent = '⚡ P2P ' + p2pCount + '/' + otherIds.length;
+          modePill.textContent = 'P2P ' + p2pCount + '/' + otherIds.length;
         } else {
           modePill.className = 'status-pill';
-          modePill.textContent = '☁️ GAS Relay (เร็ว)';
+          modePill.textContent = 'ผ่านเซิร์ฟเวอร์';
         }
       }
 
@@ -3060,7 +4082,7 @@
           if (wasConnected && !peerObj.connected) peerObj.waitingSince = Date.now();
           if (peerObj.connected) delete p2pRetry[peerId];
           if (peerObj.connected && !wasConnected) {
-            addLog('⚡ เชื่อมต่อเสียงสด P2P สำเร็จ (~0.1s)');
+            addLog('เชื่อมต่อเสียงสด P2P สำเร็จ (~0.1s)');
           }
           if (st === 'failed' || st === 'closed') {
             if (st === 'failed') noteP2PFailure(peerId);
@@ -3308,7 +4330,7 @@
         senderPlayHead[chunk.senderId] = endAt;
 
         if (!activeReceivers[chunk.senderId]) {
-          addLog('🔊 ' + chunk.senderName + ' กำลังพูด');
+          addLog('' + chunk.senderName + ' กำลังพูด');
         } else {
           clearTimeout(activeReceivers[chunk.senderId].timer);
         }
@@ -3339,31 +4361,31 @@
           speakingStatus.className = 'speaking-status transmitting';
           if (isVoiceActivated) {
             speakingStatus.textContent = allSpeakerNames.length > 0
-              ? '🎙️ คุย 2 ทางอัตโนมัติ (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
-              : '🎙️ ระบบเปิดไมค์แล้ว (ปิดอัตโนมัติเมื่อเงียบ 10 วิ)';
+              ? 'คุย 2 ทางอัตโนมัติ (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
+              : 'ระบบเปิดไมค์แล้ว (ปิดอัตโนมัติเมื่อเงียบ 10 วิ)';
           } else if (isMicLocked) {
             speakingStatus.textContent = allSpeakerNames.length > 0
-              ? '🎙️ คุย 2 ทาง (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
-              : (allOtherPeersUseP2P() ? '🎙️ เปิดไมค์ 2 ทาง (P2P สด — พูด/ฟังพร้อมกันได้)' : '🎙️ เปิดไมค์ 2 ทาง (พูด/ฟังพร้อมกันได้)');
+              ? 'คุย 2 ทาง (กำลังรับฟัง: ' + allSpeakerNames.join(', ') + ')'
+              : (allOtherPeersUseP2P() ? 'เปิดไมค์ (P2P สด — พูด/ฟังพร้อมกันได้)' : 'เปิดไมค์ (พูด/ฟังพร้อมกันได้)');
           } else {
             speakingStatus.textContent = allOtherPeersUseP2P()
-              ? '🔴 กำลังพูดสด (P2P ~0.1s)...'
-              : '🔴 กำลังออกอากาศเสียงของคุณ...';
+              ? 'กำลังพูดสด (P2P ~0.1s)...'
+              : 'ทุกคนกำลังได้ยินคุณ';
           }
           pttLabel.textContent = isMicLocked ? 'แตะเพื่อปิดไมค์' : 'กำลังพูด...';
         } else if (allSpeakerNames.length > 0) {
           pttWrap.classList.remove('talking');
           pttWrap.classList.add('receiving');
           speakingStatus.className = 'speaking-status active';
-          speakingStatus.textContent = '🔊 กำลังรับฟัง: ' + allSpeakerNames.join(', ');
-          pttLabel.textContent = 'กดค้างเพื่อพูด';
+          speakingStatus.textContent = 'กำลังรับฟัง: ' + allSpeakerNames.join(', ');
+          pttLabel.textContent = 'แตะเพื่อเปิดไมค์';
         } else {
           pttWrap.classList.remove('talking', 'receiving');
           speakingStatus.className = 'speaking-status';
           speakingStatus.textContent = isWakeWordEnabled
-            ? '👂 พูด "' + CMD_MIC_ON + '" เพื่อเปิดไมค์ หรือกดปุ่มไมค์ค้างไว้'
-            : 'พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด';
-          pttLabel.textContent = 'กดค้างเพื่อพูด';
+            ? 'พูด "' + CMD_MIC_ON + '" เพื่อเปิดไมค์ หรือแตะปุ่มไมค์'
+            : 'แตะไมค์เพื่อเปิด หรือกดค้างไว้ขณะพูด';
+          pttLabel.textContent = 'แตะเพื่อเปิดไมค์';
         }
       }
 
@@ -3416,7 +4438,7 @@
         byId('micHelpOpenBtn').classList.toggle('hidden', !openHref);
         byId('micHelpRetryBtn').classList.toggle('hidden', inApp || !errName);
         byId('micHelpCopyBtn').classList.toggle('hidden', !inApp && !!errName);
-        byId('micHelpCopyBtn').textContent = '📋 คัดลอกลิงก์';
+        byId('micHelpCopyBtn').textContent = 'คัดลอกลิงก์';
         byId('micHelp').classList.remove('hidden');
       }
 
@@ -3448,7 +4470,7 @@
       });
       document.getElementById('micHelpCopyBtn').addEventListener('click', async function () {
         const copied = await copyExternalUrl();
-        this.textContent = copied ? '✅ คัดลอกแล้ว' : 'คัดลอกไม่ได้: ' + getExternalUrl(roomId);
+        this.textContent = copied ? 'คัดลอกแล้ว' : 'คัดลอกไม่ได้: ' + getExternalUrl(roomId);
       });
       document.getElementById('micHelpRetryBtn').addEventListener('click', async function () {
         hideMicHelp();
@@ -3456,7 +4478,7 @@
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           stream.getTracks().forEach(function (t) { t.stop(); });
-          addLog('✅ ไมค์พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด');
+          addLog('ไมค์แตะไมค์เพื่อเปิด หรือกดค้างไว้ขณะพูด');
         } catch (err) {
           showMicHelp(err.name || 'Error', err.name + ': ' + err.message);
         }
@@ -3470,7 +4492,7 @@
         isMicLocked = false;
         isVoiceActivated = false;
         lockMicBtn.classList.remove('active-danger');
-        lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
+        lockMicBtn.textContent = 'ล็อกไมค์';
       }
 
       // Loads the on-device voice isolation. Returns null (plain noise gate) where unsupported.
@@ -3579,9 +4601,9 @@
           micSource = ctx.createMediaStreamSource(micStream);
           micSource.connect(micDenoise || micHighPass);
           updateAllPeerTracks();
-          addLog('🎧 สลับไปใช้ไมค์ที่เชื่อมต่ออยู่แล้ว');
+          addLog('สลับไปใช้ไมค์ที่เชื่อมต่ออยู่แล้ว');
         } catch (err) {
-          addLog('⚠️ ไมค์หลุด กรุณาปิดแล้วเปิดไมค์ใหม่');
+          addLog('ไมค์หลุด กรุณาปิดแล้วเปิดไมค์ใหม่');
         } finally {
           isRecoveringMic = false;
         }
@@ -3619,7 +4641,7 @@
           if (!inRoom || (!talkWanted && !isMicLocked)) {
             micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
             if (inRoom) {
-              addLog('✅ ไมค์พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด');
+              addLog('ไมค์แตะไมค์เพื่อเปิด หรือกดค้างไว้ขณะพูด');
               if (isWakeWordEnabled) setTimeout(startWakeWordListener, 450);
             }
             return;
@@ -3644,7 +4666,7 @@
 
           playBeep(880, 0.05);
           updateSpeakingUI();
-          addLog('🎙️ คุณเริ่มพูด');
+          addLog('คุณเริ่มพูด');
 
           gasPost({
             action: 'speaking',
@@ -3803,7 +4825,7 @@
           resetTalkMode();
           updateSpeakingUI();
           const detail = (err && err.name ? err.name + ': ' : '') + (err && err.message ? err.message : err);
-          addLog('❌ ไม่สามารถเปิดไมค์ (' + detail + ')');
+          addLog('ไม่สามารถเปิดไมค์ (' + detail + ')');
           showMicHelp((err && err.name) || 'Error', detail);
         } finally {
           isMicStarting = false;
@@ -3817,7 +4839,7 @@
         isMicLocked = false;
         isVoiceActivated = false;
         lockMicBtn.classList.remove('active-danger');
-        lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
+        lockMicBtn.textContent = 'ล็อกไมค์';
 
         if (flushTimer) {
           clearInterval(flushTimer);
@@ -3870,7 +4892,7 @@
 
         playBeep(520, 0.06);
         updateSpeakingUI();
-        addLog('⏹️ คุณหยุดพูด');
+        addLog('คุณหยุดพูด');
 
         if (roomId) {
           gasPost({
@@ -3931,7 +4953,7 @@
         while (backlogSec > MAX_BACKLOG_SEC && uploadQueue.length > 1) {
           const dropped = uploadQueue.shift();
           backlogSec -= dropped.samples.length / dropped.rate;
-          addLog('⚠️ เน็ตช้ามาก ต้องข้ามเสียงบางส่วน');
+          addLog('เน็ตช้ามาก ต้องข้ามเสียงบางส่วน');
         }
         pumpUploads();
       }
@@ -3995,7 +5017,7 @@
             await new Promise(function (r) { setTimeout(r, 300 * attempt); });
           }
         }
-        if (session === uploadSession) addLog('⚠️ ส่งเสียงไม่สำเร็จ: ' + lastError);
+        if (session === uploadSession) addLog('ส่งเสียงไม่สำเร็จ: ' + lastError);
       }
 
       // ==================== Polling ====================
@@ -4020,7 +5042,7 @@
           dot.setAttribute('aria-hidden', 'true');
           dot.textContent = ((/[ก-ฮ\p{L}\d]/u.exec(String(u.name).replace(/^[เแโใไ]/, '')) || ['?'])[0]).toUpperCase();
           const label = document.createElement('span');
-          const p2pTag = (u.id !== clientId && peers[u.id] && peers[u.id].connected) ? ' ⚡' : '';
+          const p2pTag = (u.id !== clientId && peers[u.id] && peers[u.id].connected) ? ' (P2P)' : '';
           label.textContent = u.name + (u.id === clientId ? ' (คุณ)' : p2pTag);
           chip.appendChild(dot);
           chip.appendChild(label);
@@ -4203,10 +5225,34 @@
           return;
         }
         try { pttBtn.setPointerCapture(e.pointerId); } catch (err) {}
+        micPressedAt = Date.now();
         startTalking();
       });
 
+      let micPressedAt = 0;
+
+      // One tap opens the mic and leaves it open; the next tap closes it (see pointerdown above)
+      function keepMicOpen() {
+        isVoiceActivated = false;
+        isMicLocked = true;
+        lockMicBtn.classList.add('active-danger');
+        lockMicBtn.textContent = 'ปิดไมค์';
+        applySpeakerOutputState();
+        updateSpeakingUI();
+        // Keep listening for the mic-off command while the mic is open
+        if (isWakeWordEnabled) {
+          setTimeout(function () {
+            if (isTalking && isMicLocked) startWakeWordListener();
+          }, 500);
+        }
+      }
+
       function handlePointerEnd(e) {
+        const wasTap = e.type === 'pointerup' && Date.now() - micPressedAt < MIC_TAP_MS;
+        if (wasTap && !isMicLocked && (isTalking || isMicStarting)) {
+          keepMicOpen();
+          return;
+        }
         talkWanted = false;
         if (isMicLocked) return;
         if (isTalking) {
@@ -4241,12 +5287,12 @@
       lockMicBtn.addEventListener('click', function () {
         if (isTalking && isMicLocked) {
           stopTalking();
-          lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
+          lockMicBtn.textContent = 'ล็อกไมค์';
         } else {
           isVoiceActivated = false;
           isMicLocked = true;
           lockMicBtn.classList.add('active-danger');
-          lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
+          lockMicBtn.textContent = 'ปิดไมค์';
           startTalking().then(function () {
             // Keep listening for the mic-off command while locked mic is active
             if (isTalking && isWakeWordEnabled) {
@@ -4259,13 +5305,13 @@
       wakeWordBtn.addEventListener('click', function () {
         isWakeWordEnabled = !isWakeWordEnabled;
         wakeWordBtn.classList.toggle('active', isWakeWordEnabled);
-        wakeWordBtn.textContent = isWakeWordEnabled ? '🗣️ คำสั่งเสียง: เปิด' : '🗣️ คำสั่งเสียง: ปิด';
+        wakeWordBtn.textContent = isWakeWordEnabled ? 'คำสั่งเสียง: เปิด' : 'คำสั่งเสียง: ปิด';
         if (isWakeWordEnabled) {
-          addLog('👂 เปิดโหมดรอฟังคำสั่งเสียง (เปิด: "' + CMD_MIC_ON + '" / ปิด: "' + CMD_MIC_OFF + '")');
+          addLog('เปิดโหมดรอฟังคำสั่งเสียง (เปิด: "' + CMD_MIC_ON + '" / ปิด: "' + CMD_MIC_OFF + '")');
           if (inRoom && !isTalking) startWakeWordListener();
         } else {
           stopWakeWordListener();
-          addLog('🔇 ปิดโหมดคำสั่งเสียง');
+          addLog('ปิดโหมดคำสั่งเสียง');
         }
         updateSpeakingUI();
       });
@@ -4275,15 +5321,15 @@
         isSpeakerMuted = !isSpeakerMuted;
         applySpeakerOutputState();
         muteBtn.classList.toggle('muted', isSpeakerMuted);
-        muteBtn.textContent = isSpeakerMuted ? '🔇 ลำโพง: ปิด' : '🔊 ลำโพง: เปิด';
+        muteBtn.textContent = isSpeakerMuted ? 'ลำโพง: ปิด' : 'ลำโพง: เปิด';
       });
 
       antiEchoBtn.addEventListener('click', function () {
         isAntiEchoEnabled = !isAntiEchoEnabled;
         applySpeakerOutputState();
         antiEchoBtn.classList.toggle('active', isAntiEchoEnabled);
-        antiEchoBtn.textContent = isAntiEchoEnabled ? '🛡️ กัน Echo: เปิด' : '🛡️ กัน Echo: ปิด';
-        addLog(isAntiEchoEnabled ? '🛡️ เปิดระบบตัดเสียง Echo + Noise Gate' : '🛡️ ปิดระบบตัดเสียง Echo');
+        antiEchoBtn.textContent = isAntiEchoEnabled ? 'กัน Echo: เปิด' : 'กัน Echo: ปิด';
+        addLog(isAntiEchoEnabled ? 'เปิดระบบตัดเสียง Echo + Noise Gate' : 'ปิดระบบตัดเสียง Echo');
       });
 
       loopbackBtn.addEventListener('click', function () {
@@ -4291,15 +5337,15 @@
         isLoopback = !isLoopback;
         applySpeakerOutputState();
         loopbackBtn.textContent = isLoopback
-          ? '🔁 โหมดทดสอบเสียงตัวเอง (เปิดอยู่ — อาจได้ยินเสียงสะท้อน)'
-          : '🔁 โหมดทดสอบเสียงตัวเอง (ปิดอยู่)';
-        addLog(isLoopback ? '🔁 เปิดโหมดทดสอบเสียงตัวเอง' : '🔁 ปิดโหมดทดสอบเสียงตัวเอง');
+          ? 'โหมดทดสอบเสียงตัวเอง (เปิดอยู่ — อาจได้ยินเสียงสะท้อน)'
+          : 'โหมดทดสอบเสียงตัวเอง (ปิดอยู่)';
+        addLog(isLoopback ? 'เปิดโหมดทดสอบเสียงตัวเอง' : 'ปิดโหมดทดสอบเสียงตัวเอง');
       });
 
       beepBtn.addEventListener('click', function () {
         isBeepEnabled = !isBeepEnabled;
         beepBtn.classList.toggle('active', isBeepEnabled);
-        beepBtn.textContent = isBeepEnabled ? '🔔 เสียงบี๊บ: เปิด' : '🔕 เสียงบี๊บ: ปิด';
+        beepBtn.textContent = isBeepEnabled ? 'เสียงบี๊บ: เปิด' : 'เสียงบี๊บ: ปิด';
       });
 
       volumeSlider.addEventListener('input', function () {
@@ -4398,6 +5444,26 @@
         if (roomView.classList.contains('hidden')) closeSheet();
       }).observe(roomView, { attributes: true, attributeFilter: ['class'] });
 
+      // ---------- Leaving takes a second tap, because the button is in easy reach ----------
+      const leaveBtn = byId('logoutBtn');
+      let leaveTimer = null;
+      function resetLeave() {
+        clearTimeout(leaveTimer);
+        leaveTimer = null;
+        leaveBtn.textContent = 'ออกห้อง';
+        leaveBtn.classList.remove('active-danger');
+      }
+      leaveBtn.addEventListener('click', function (e) {
+        if (leaveTimer) {
+          resetLeave();
+          return;
+        }
+        e.stopImmediatePropagation();
+        leaveBtn.textContent = 'แตะอีกครั้ง';
+        leaveBtn.classList.add('active-danger');
+        leaveTimer = setTimeout(resetLeave, 3000);
+      }, true);
+
       // ---------- Room list: tappable rows that drive #roomSelect ----------
       function markSelected() {
         roomList.querySelectorAll('.room-option').forEach(function (row) {
@@ -4430,7 +5496,7 @@
             roomSelect.dispatchEvent(new Event('change'));
           });
           row.appendChild(radio);
-          // "🔒 name [ต้องอนุมัติ] (3 คน)"; any other wording is shown as it is
+          // "name [ต้องอนุมัติ] (3 คน)"; any other wording is shown as it is
           const m = /^(\S+) (.*) \[ต้องอนุมัติ\] \((\d+ คน)\)$/.exec(opt.textContent);
           if (m) row.appendChild(span('room-option-icon', m[1]));
           row.appendChild(span('room-option-name', m ? m[2] : opt.textContent));
