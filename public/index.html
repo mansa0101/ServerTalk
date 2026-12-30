@@ -973,7 +973,7 @@
       transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
       flex: none;
       width: min(260px, 70%);
-      height: 148px;
+      height: 130px;
       background: none;
       box-shadow: none;
       color: #fff;
@@ -982,8 +982,8 @@
     .mic-icon {
       position: relative;
       flex: none;
-      width: 104px;
-      height: 117px;
+      width: 88px;
+      height: 99px;
       transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     .mic-icon > * {
@@ -1012,7 +1012,7 @@
     .ptt-wrap.talking .mic-art {
       filter: none;
     }
-    /* the whole mic lights up on every beat of the voice; the light keeps the mic's own shape */
+    /* the head lights up on every beat of the voice; the light keeps the head's own shape */
     .mic-lit,
     .mic-live,
     .mic-glow {
@@ -1719,11 +1719,11 @@
         height: 190px;
       }
       .mic-icon {
-        width: 68px;
-        height: 76px;
+        width: 58px;
+        height: 65px;
       }
       .ptt-btn {
-        height: 102px;
+        height: 91px;
       }
       .ptt-label {
         font-size: 14px;
@@ -2020,14 +2020,14 @@
             <span class="mic-icon" aria-hidden="true">
               <svg class="mic-glow" viewBox="0 0 64 72">
                 <defs><linearGradient id="micAura"><stop offset="0" stop-color="#38e0ff" /><stop offset="0.45" stop-color="#7a70ff" /><stop offset="0.7" stop-color="#b45cff" /><stop offset="1" stop-color="#ff5fb4" /></linearGradient></defs>
-                <rect class="far" x="12" y="0" width="40" height="72" rx="20" fill="url(#micAura)" /><rect class="near" x="14" y="1" width="36" height="70" rx="18" fill="url(#micAura)" />
+                <path class="far" d="M13 38V19a19 19 0 0 1 38 0v19z" fill="url(#micAura)" /><path class="near" d="M14 40V19a18 18 0 0 1 36 0v21z" fill="url(#micAura)" />
               </svg>
               <svg class="mic-art" viewBox="0 0 64 72">
                 <defs>
                   <linearGradient id="micHead"><stop offset="0" stop-color="#a5f6ff" /><stop offset="0.12" stop-color="#35b4ff" /><stop offset="0.42" stop-color="#3730a8" /><stop offset="0.62" stop-color="#4a2aa8" /><stop offset="0.88" stop-color="#c04be8" /><stop offset="1" stop-color="#ffb0de" /></linearGradient>
                   <linearGradient id="micLow"><stop offset="0" stop-color="#9fd8ff" /><stop offset="0.12" stop-color="#3a55c8" /><stop offset="0.45" stop-color="#15123c" /><stop offset="0.65" stop-color="#1d1550" /><stop offset="0.9" stop-color="#7a3ec4" /><stop offset="1" stop-color="#f3b6ff" /></linearGradient>
                   <linearGradient id="micLit"><stop offset="0" stop-color="#5cf3ff" /><stop offset="0.28" stop-color="#3cb8ff" /><stop offset="0.52" stop-color="#8f84ff" /><stop offset="0.76" stop-color="#d060ff" /><stop offset="1" stop-color="#ff7cc8" /></linearGradient>
-                  <radialGradient id="micCore" gradientUnits="userSpaceOnUse" cx="32" cy="34" r="30" gradientTransform="translate(9.6 0) scale(0.7 1)"><stop offset="0" stop-color="#fff" stop-opacity="0.95" /><stop offset="0.35" stop-color="#f1ecff" stop-opacity="0.6" /><stop offset="1" stop-color="#d9c8ff" stop-opacity="0" /></radialGradient>
+                  <radialGradient id="micCore" gradientUnits="userSpaceOnUse" cx="32" cy="23" r="24" gradientTransform="translate(9.6 0) scale(0.7 1)"><stop offset="0" stop-color="#fff" stop-opacity="0.95" /><stop offset="0.35" stop-color="#f1ecff" stop-opacity="0.6" /><stop offset="1" stop-color="#d9c8ff" stop-opacity="0" /></radialGradient>
                   <linearGradient id="micShine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.85" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
                 </defs>
                 <path fill="url(#micHead)" d="M15 41V19a17 17 0 0 1 34 0v22z" />
@@ -2035,8 +2035,7 @@
                 <path class="mic-lit" fill="url(#micLit)" d="M15 41V19a17 17 0 0 1 34 0v22z" />
                 <path class="mic-live" fill="#fff" d="M22.65 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 6.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 10.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 13.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 17.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 20.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 24.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 27.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 31.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M18.55 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M22.65 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M26.75 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M30.85 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M34.95 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M39.05 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M43.15 34.5a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M16.50 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M20.60 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M24.70 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M28.80 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M32.90 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M37.00 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M41.10 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0M45.20 38.0a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0-2.3 0" />
                 <path fill="url(#micLow)" d="M15 44h34v9a17 17 0 0 1-34 0z" />
-                <path class="mic-lit" fill="url(#micLit)" d="M15 44h34v9a17 17 0 0 1-34 0z" />
-                <rect class="mic-lit" x="15" y="2" width="34" height="68" rx="17" fill="url(#micCore)" />
+                <path class="mic-lit" fill="url(#micCore)" d="M15 41V19a17 17 0 0 1 34 0v22z" />
                 <rect x="13.8" y="40.6" width="36.4" height="3.6" rx="1.8" fill="#e6fdff" />
                 <path fill="url(#micShine)" d="M19 22c0-9 5-15.5 12-16.5-5 4-7.5 9.5-7.5 17z" />
                 <path d="M19.5 50v3.5a12.5 12.5 0 0 0 4.5 9.3" stroke="#fff" stroke-opacity="0.65" stroke-width="1.5" fill="none" />
