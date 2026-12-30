@@ -1581,6 +1581,35 @@
     .mic-help-card .btn-ghost {
       background: #2a2756;
     }
+    .app-version {
+      padding: 0;
+      border: none;
+      background: none;
+      font: inherit;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: left;
+    }
+    button.app-version:disabled {
+      opacity: 1;
+    }
+    /* very short screens: the lobby shows it, the room keeps its space for people */
+    @media (max-height: 620px) and (orientation: portrait) {
+      .room-top .app-version {
+        display: none;
+      }
+    }
+    .app-version:empty {
+      display: none;
+    }
+    button.app-version.outdated {
+      min-height: 44px;
+      color: #67e8f9;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      cursor: pointer;
+    }
     @media (hover: hover) and (pointer: fine) {
       .ptt-hint {
         display: block;
@@ -1708,6 +1737,7 @@
         <div class="logo"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="wg" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="22" y2="0"><stop stop-color="#38e0ff"/><stop offset=".38" stop-color="#7376ff"/><stop offset=".7" stop-color="#b46bff"/><stop offset="1" stop-color="#f45aa8"/></linearGradient></defs><path stroke="url(#wg)" d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></svg></div>
         <h1 class="login-title">ServTalk</h1>
         <p class="login-sub">เข้าสู่ระบบ สมัครสมาชิก หรือรีเซ็ตรหัสผ่านด้วย PIN 6 หลัก</p>
+        <button type="button" class="app-version" disabled></button>
       </div>
 
       <div class="card">
@@ -1808,6 +1838,7 @@
             <span id="accountRoleBadge" class="master-badge hidden">Master</span>
           </div>
           <div id="accountEmailDisplay" class="account-email"></div>
+          <button type="button" class="app-version" disabled></button>
         </div>
         <div class="account-actions">
           <button id="openResetFromLobbyBtn" data-ic type="button" class="btn-ghost">เปลี่ยนรหัส</button>
@@ -1935,6 +1966,7 @@
               <span id="statusText">กำลังเชื่อมต่อ...</span>
             </div>
             <div id="modePill" class="status-pill">ผ่านเซิร์ฟเวอร์</div>
+            <span class="app-version"></span>
           </div>
         </div>
       </header>
@@ -5704,6 +5736,51 @@
       new MutationObserver(renderRooms).observe(roomSelect, { childList: true });
       roomSelect.classList.add('mirrored');
       renderRooms();
+
+      // ---------- Version: when this copy of the page went live ----------
+      // GitHub Pages stamps every file at each release, so nobody has to bump a number.
+      // document.lastModified is the stamp of the copy loaded here, even when it came from cache.
+      const versionLabels = document.querySelectorAll('.app-version');
+      const loadedAt = new Date(document.lastModified).getTime();
+      const versionText = 'เวอร์ชัน ' + new Date(loadedAt).toLocaleString('th-TH-u-ca-gregory', {
+        timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false
+      }) + ' น.';
+      let liveAt = 0;
+
+      function showVersion() {
+        // One release is published by two jobs, under a minute apart, and servers differ by seconds
+        const outdated = liveAt - loadedAt > 120000;
+        versionLabels.forEach(function (el) {
+          const isButton = el.tagName === 'BUTTON';
+          el.classList.toggle('outdated', outdated);
+          if (isButton) el.disabled = !outdated;
+          el.textContent = !outdated ? versionText
+            : (isButton ? 'มีเวอร์ชันใหม่ แตะเพื่ออัปเดต' : versionText + ' (มีใหม่กว่า)');
+        });
+      }
+
+      async function checkVersion() {
+        try {
+          const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+          const stamp = Date.parse(res.headers.get('last-modified') || '');
+          if (res.ok && stamp) liveAt = stamp;
+          showVersion();
+        } catch (e) { /* offline: keep what is shown */ }
+      }
+
+      versionLabels.forEach(function (el) {
+        el.addEventListener('click', function () {
+          if (el.tagName !== 'BUTTON' || !el.classList.contains('outdated')) return;
+          const url = new URL(location.href);
+          url.searchParams.set('v', Math.round(liveAt / 1000)); // A new address skips the cached copy
+          location.replace(url);
+        });
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) checkVersion();
+      });
+      showVersion();
+      checkVersion();
     })();
   </script>
 </body>

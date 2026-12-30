@@ -41,3 +41,8 @@ Colour never carries a state alone: the label changes too.
 ## Type and icons
 - Anuphan 400, 500 and 600, served from `fonts/`. Line height 1.35 or more: Thai vowels and tone marks need it.
 - Line icons from Lucide (ISC licence), drawn as CSS masks so they survive label changes made by the script. No emoji.
+
+## Version label
+- Shown under the login title, under the account name in the lobby, and in the room header (hidden there on portrait screens up to 620px high).
+- The text is the release time of the copy that is open, in Thai time. It comes from `document.lastModified`, which GitHub Pages sets at every release, so nobody bumps it.
+- When the live site is newer, login and lobby show a link that updates the page. The room only says so, and never reloads by itself.
