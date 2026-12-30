@@ -1252,7 +1252,7 @@
 
         <div class="controls-grid">
           <button id="lockMicBtn" type="button" class="toggle-btn">🎙️ ล็อกไมค์พูดต่อเนื่อง</button>
-          <button id="wakeWordBtn" type="button" class="toggle-btn active">🗣️ "Talk Talk": เปิด</button>
+          <button id="wakeWordBtn" type="button" class="toggle-btn active">🗣️ คำสั่งเสียง: เปิด</button>
           <button id="muteBtn" type="button" class="toggle-btn">🔊 ลำโพง: เปิด</button>
           <button id="antiEchoBtn" type="button" class="toggle-btn active">🛡️ กัน Echo: เปิด</button>
         </div>
@@ -1270,8 +1270,8 @@
 
         <div class="vol-row" style="padding-top:0;">
           <span>ตัดเสียงรบกวน</span>
-          <input id="noiseGateSlider" type="range" min="0" max="100" value="55" />
-          <span id="noiseGateVal" style="text-align:right; min-width:36px;">55%</span>
+          <input id="noiseGateSlider" type="range" min="0" max="100" value="30" />
+          <span id="noiseGateVal" style="text-align:right; min-width:36px;">30%</span>
         </div>
       </div>
 
@@ -1356,14 +1356,25 @@
       const TARGET_SAMPLE_RATE = 8000;
       const CHUNK_DURATION_MS = 300;      // Faster 300ms chunks for low-latency relay
       const MIN_CHUNK_SAMPLES = 300;
+      const MAX_UPLOAD_SEC = 6;           // Longest audio merged into one upload (server limit ~8.9s)
+      const MAX_BACKLOG_SEC = 30;         // Give up on the oldest audio only after this much backlog
+      const UPLOAD_TIMEOUT_MS = 12000;
+      const UPLOAD_MAX_ATTEMPTS = 4;
+      const JITTER_START_SEC = 1.5;       // Relay playback buffer: absorbs uneven GAS response times
+      const JITTER_MAX_SEC = 4;
+      const GATE_HOLD_MS = 600;           // Keep the gate open across short pauses inside a sentence
+      const GATE_LOOKAHEAD_SEC = 0.06;    // Delay P2P voice so the gate opens before the first syllable
+      const P2P_CONNECT_TIMEOUT_MS = 20000;
       const POLL_FAST_MS = 200;           // Rapid 200ms poll while active
       const POLL_IDLE_MS = 800;
       const PRESENCE_INTERVAL_MS = 4000;
       const NOISE_GATE_RMS = 0.011;       // Suppress faint room echo & background noise
       const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
-      const WAKE_WORD_REGEX = /(talk\s*talk|tok\s*tok|tock\s*tock|top\s*top|ทอล์ค\s*ทอล์ค|ทอล์ก\s*ทอล์ก|ทอก\s*ทอก|ต๊อก\s*ต๊อก)/i;
-      const CLOSE_MIC_REGEX = /(turn\s*off\s*(the\s*)?(microphone|mic)(\s*access)?|ปิดไมค์\s*ระบบ)/i;
+      const CMD_MIC_ON = 'ServTalk turn on the microphone';
+      const CMD_MIC_OFF = 'ServTalk turn off the microphone';
+      // Speech recognition does not know the name "ServTalk", so accept what it usually hears instead
+      const MIC_COMMAND_REGEX = /\b(?:serv|serve|serves|served|surf|surfs|serf|server|sir|search)[\s'-]*(?:talk|talks|tok|tock|talked)[\s,.!-]*turn(?:ed)?\s*(on|off)\s*(?:the\s*)?(?:microphone|mic|mike)\b/gi;
 
       const RTC_CONFIG = {
         bundlePolicy: 'max-bundle',
@@ -1386,12 +1397,13 @@
         return res.json();
       }
 
-      async function gasPost(payload) {
+      async function gasPost(payload, signal) {
         const res = await fetch(GAS_API_URL, {
           method: 'POST',
           redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: signal
         });
         return res.json();
       }
@@ -1439,18 +1451,26 @@
       let isWakeWordEnabled = true;
       let wakeRecognition = null;
       let isWakeListening = false;
+      let localSpeechReady = null;        // Promise<boolean>
       let wakeRestartTimer = null;
       let lastVoiceDetectedAt = 0;
       let silenceCheckTimer = null;
       let isSpeakingPrompt = false;
       let voiceCmdCooldownUntil = 0;
       let micStream = null;
+      let micDeviceKey = '';
+      let micRecoveryTimer = null;
+      let isRecoveringMic = false;
+      let denoiserReady = null;           // Promise of the compiled voice isolation module
+      let micDenoise = null;
+      let voiceProbability = 0;           // 0..1, how sure the denoiser is that this is speech
       let micSource = null;
       let micHighPass = null;
       let micHighPass2 = null;
       let micPresenceEq = null;
       let micLowPass = null;
       let micCompressor = null;
+      let micGateDelay = null;
       let micGateGain = null;
       let micProcessedDest = null;
       let micAnalyser = null;
@@ -1467,11 +1487,16 @@
       let chunkHasVoice = false;
       let isFirstChunkOfTurn = true;
       let flushTimer = null;
-      let activeUploads = 0;
+      let uploadQueue = [];               // Voice segments waiting to be sent, in spoken order
+      let isUploading = false;
+      let uploadSession = 0;              // Bumped on leaving a room so stale uploads stop
+      let recentRawBlocks = [];           // Last mic blocks before the gate opened (word onsets)
 
       const peers = {};
       let silentTrack = null;
       const senderPlayHead = {};
+      const senderJitter = {};            // senderId -> { target, lastData, ended }
+      const p2pRetry = {};                // peerId -> { failures, nextAt }
       const activeReceivers = {};
 
       // ==================== DOM ====================
@@ -2531,12 +2556,13 @@
         renderPendingRequests(joinRes.pendingRequests || []);
         addLog('✅ เข้าห้อง "' + roomName + '" แล้ว');
 
-        // Start Wake Word ("Talk Talk") listener & futuristic waveform canvas
+        // Start voice command listener & futuristic waveform canvas
         startWaveVisualizer();
         if (isWakeWordEnabled) {
           setTimeout(startWakeWordListener, 400);
         }
 
+        loadDenoiser(ensureAudioContext()); // Ready before the first talk
         scheduleNextPoll(POLL_FAST_MS);
       }
 
@@ -2550,6 +2576,9 @@
         }
         isPolling = false;
         inRoom = false;
+        uploadSession++;
+        uploadQueue = [];
+        isUploading = false;
         isHost = false;
         closeAllPeers();
         renderPendingRequests([]);
@@ -2568,7 +2597,7 @@
         loadRoomList();
       }
 
-      // ==================== Wake Word ("Talk Talk" / "Talk Talk ปิดไมค์") + Double Beep + 10s Auto-Off ====================
+      // ==================== Voice Commands + Double Beep + 10s Auto-Off ====================
       function playDoubleBeep(freq1, freq2) {
         return new Promise(async function (resolve) {
           if (isSpeakerMuted) {
@@ -2617,23 +2646,35 @@
         });
       }
 
-      function startWakeWordListener() {
+      async function startWakeWordListener() {
         if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) {
-          wakeWordBtn.textContent = '🗣️ ไม่รองรับคำสั่งเสียง';
+        if (!localSpeechReady) localSpeechReady = checkLocalSpeechRecognition(SR);
+        if (!(await localSpeechReady)) {
+          isWakeWordEnabled = false;
           wakeWordBtn.classList.remove('active');
-          wakeWordBtn.disabled = true;
+          if (SR && 'processLocally' in SR.prototype) {
+            // Language pack missing or its download failed: the button tries again
+            localSpeechReady = null;
+            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
+            addLog('⚠️ ยังเปิดคำสั่งเสียงแบบในเครื่องไม่ได้ กดปุ่มคำสั่งเสียงเพื่อลองใหม่');
+          } else {
+            wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ใช้ไม่ได้บนเครื่องนี้';
+            wakeWordBtn.title = 'เบราว์เซอร์นี้ต้องส่งเสียงไปประมวลผลภายนอก จึงปิดไว้';
+            wakeWordBtn.disabled = true;
+          }
+          updateSpeakingUI();
           return;
         }
+        if (!inRoom || !isWakeWordEnabled || isSpeakingPrompt) return;
         if (isWakeListening) return;
-
         try {
           if (!wakeRecognition) {
             wakeRecognition = new SR();
+            wakeRecognition.processLocally = true;
             wakeRecognition.continuous = true;
             wakeRecognition.interimResults = true;
-            // en-US gives high accuracy for "Talk Talk" and "Turn off the microphone access"
+            // the commands are spoken in English
             wakeRecognition.lang = 'en-US';
 
             wakeRecognition.onstart = function () {
@@ -2649,15 +2690,17 @@
                 const transcript = (ev.results[i][0] && ev.results[i][0].transcript) || '';
                 if (!transcript) continue;
 
-                // Command 1: "Talk Talk ปิดไมค์" -> close mic while talking
-                if (isTalking && CLOSE_MIC_REGEX.test(transcript)) {
+                const command = parseMicCommand(transcript);
+
+                // Close mic while talking
+                if (isTalking && command === 'off') {
                   voiceCmdCooldownUntil = Date.now() + 1800;
                   onVoiceCloseMicTriggered();
                   break;
                 }
 
-                // Command 2: "Talk Talk" (without ปิดไมค์) -> open mic when idle
-                if (!isTalking && WAKE_WORD_REGEX.test(transcript) && !CLOSE_MIC_REGEX.test(transcript)) {
+                // Open mic when idle
+                if (!isTalking && command === 'on') {
                   voiceCmdCooldownUntil = Date.now() + 1800;
                   onWakeWordTriggered();
                   break;
@@ -2670,8 +2713,8 @@
               if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
                 isWakeWordEnabled = false;
                 wakeWordBtn.classList.remove('active');
-                wakeWordBtn.textContent = '🗣️ "Talk Talk": ปิด';
-                addLog('⚠️ กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง "Talk Talk"');
+                wakeWordBtn.textContent = '🗣️ คำสั่งเสียง: ปิด';
+                addLog('⚠️ กรุณาอนุญาตไมค์เพื่อใช้คำสั่งเสียง');
               }
             };
 
@@ -2689,6 +2732,28 @@
         }
       }
 
+      // Returns 'on', 'off' or '' for the last command in what was heard
+      function parseMicCommand(transcript) {
+        const found = Array.from(transcript.matchAll(MIC_COMMAND_REGEX));
+        return found.length ? found[found.length - 1][1].toLowerCase() : '';
+      }
+
+      // Voice commands run only where the browser can recognize speech on this device.
+      // Otherwise it would send the microphone audio to Google or Apple.
+      async function checkLocalSpeechRecognition(SR) {
+        if (!SR || !('processLocally' in SR.prototype) || !SR.available) return false;
+        const options = { langs: ['en-US'], processLocally: true };
+        try {
+          const state = await SR.available(options);
+          if (state === 'available') return true;
+          if (state === 'unavailable') return false;
+          addLog('⏳ กำลังดาวน์โหลดตัวฟังคำสั่งเสียงมาไว้ในเครื่อง');
+          return await SR.install(options);
+        } catch (e) {
+          return false;
+        }
+      }
+
       function stopWakeWordListener() {
         if (wakeRestartTimer) {
           clearTimeout(wakeRestartTimer);
@@ -2702,7 +2767,7 @@
 
       async function onVoiceCloseMicTriggered() {
         if (!inRoom || !isTalking) return;
-        addLog('🗣️ ตรวจพบคำว่า "Turn off the microphone access" → ปิดไมค์แล้ว');
+        addLog('🗣️ ได้ยินคำสั่ง "' + CMD_MIC_OFF + '" → ปิดไมค์แล้ว');
         stopTalking();
         await playDoubleBeep(880, 520);
       }
@@ -2713,7 +2778,7 @@
         stopWakeWordListener();
         ensureAudioContext();
 
-        addLog('🗣️ ตรวจพบคำว่า "Talk Talk" → 🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
+        addLog('🗣️ ได้ยินคำสั่ง "' + CMD_MIC_ON + '" → 🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว');
         speakingStatus.className = 'speaking-status active';
         speakingStatus.textContent = '🔔 ปี๊บ-ปี๊บ เปิดไมค์แล้ว...';
 
@@ -2733,7 +2798,7 @@
 
         if (isTalking && isVoiceActivated) {
           startSilenceAutoOffMonitor();
-          // Re-enable voice command listener so user can say "Talk Talk ปิดไมค์" while talking
+          // Re-enable voice command listener so user can say the mic-off command while talking
           if (isWakeWordEnabled) {
             setTimeout(startWakeWordListener, 500);
           }
@@ -3042,12 +3107,25 @@
       function ensureAudioContext() {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AC();
+          // Voice isolation needs 48 kHz; Bluetooth headsets often default to 16 or 24 kHz.
+          // Firefox cannot mix a fixed rate with a mic running at another one.
+          try {
+            audioCtx = /Firefox/i.test(navigator.userAgent) ? new AC() : new AC({ sampleRate: 48000 });
+          } catch (e) {
+            audioCtx = new AC();
+          }
           masterGain = audioCtx.createGain();
           masterGain.gain.value = isSpeakerMuted ? 0 : (Number(volumeSlider.value) / 100);
           masterGain.connect(audioCtx.destination);
+          // iOS stops the context when a headset connects, a call comes in, etc. Bring it back.
+          audioCtx.onstatechange = function () {
+            if (inRoom && audioCtx.state !== 'running' && audioCtx.state !== 'closed') {
+              setTimeout(ensureAudioContext, 300);
+            }
+          };
         }
-        if (audioCtx.state === 'suspended') {
+        // 'interrupted' is an iOS-only state
+        if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
           audioCtx.resume().then(markAudioUnlocked).catch(function () {});
         } else {
           markAudioUnlocked();
@@ -3091,9 +3169,9 @@
       }
 
       function markAudioUnlocked() {
+        if (audioCtx && audioCtx.state === 'running') unlockBanner.classList.add('hidden');
         if (!isAudioUnlocked && audioCtx && audioCtx.state === 'running') {
           isAudioUnlocked = true;
-          unlockBanner.classList.add('hidden');
           Object.keys(peers).forEach(function (pid) {
             const el = peers[pid] && peers[pid].audioEl;
             if (el && el.paused && el.srcObject) {
@@ -3238,7 +3316,7 @@
           sender: null,
           audioEl: audioEl,
           connected: false,
-          createdAt: Date.now(),
+          waitingSince: Date.now(),
           pendingIce: [],
           remoteDescSet: false
         };
@@ -3271,11 +3349,15 @@
           const st = pc.connectionState;
           const wasConnected = peerObj.connected;
           peerObj.connected = (st === 'connected');
+          if (wasConnected && !peerObj.connected) peerObj.waitingSince = Date.now();
+          if (peerObj.connected) delete p2pRetry[peerId];
           if (peerObj.connected && !wasConnected) {
             addLog('⚡ เชื่อมต่อเสียงสด P2P สำเร็จ (~0.1s)');
           }
           if (st === 'failed' || st === 'closed') {
-            closePeer(peerId);
+            if (st === 'failed') noteP2PFailure(peerId);
+            // A newer connection may already have replaced this one
+            if (peers[peerId] === peerObj) closePeer(peerId);
           }
           updateModeBadge();
         };
@@ -3292,6 +3374,14 @@
         };
 
         return peerObj;
+      }
+
+      function noteP2PFailure(peerId) {
+        const failures = (p2pRetry[peerId] ? p2pRetry[peerId].failures : 0) + 1;
+        p2pRetry[peerId] = {
+          failures: failures,
+          nextAt: Date.now() + Math.min(60000, 2500 * Math.pow(2, failures))
+        };
       }
 
       function closePeer(peerId) {
@@ -3371,10 +3461,15 @@
         const activeIds = {};
         latestUsers.forEach(function (u) {
           activeIds[u.id] = true;
-          if (u.id !== clientId && !peers[u.id]) {
-            if (clientId < u.id) {
-              initiatePeerOffer(u.id);
-            }
+          if (u.id === clientId || clientId > u.id) return;
+          // Offer or answer lost on the way: drop the stuck attempt so it can be retried
+          const p = peers[u.id];
+          if (p && !p.connected && Date.now() - p.waitingSince > P2P_CONNECT_TIMEOUT_MS) {
+            noteP2PFailure(u.id);
+            closePeer(u.id);
+          }
+          if (!peers[u.id] && (!p2pRetry[u.id] || Date.now() >= p2pRetry[u.id].nextAt)) {
+            initiatePeerOffer(u.id);
           }
         });
         Object.keys(peers).forEach(function (pid) {
@@ -3459,8 +3554,16 @@
         const ctx = ensureAudioContext();
         if (ctx.state !== 'running') {
           unlockBanner.classList.remove('hidden');
-          return;
+          // Before the first tap nothing can play. After it, a pause is only temporary
+          // (headset switching), so queue the voice and let it play once audio resumes.
+          if (!isAudioUnlocked || (senderPlayHead[chunk.senderId] || 0) - ctx.currentTime > MAX_BACKLOG_SEC) return;
         }
+
+        const jitter = senderJitter[chunk.senderId] ||
+          (senderJitter[chunk.senderId] = { target: JITTER_START_SEC, lastData: '', ended: true });
+        // An upload retried after a timeout can arrive twice
+        if (chunk.ulawBase64 === jitter.lastData) return;
+        jitter.lastData = chunk.ulawBase64;
 
         const samples = decodeUlawBase64ToFloat32(chunk.ulawBase64);
         if (!samples.length) return;
@@ -3474,12 +3577,26 @@
         source.connect(masterGain);
 
         const now = ctx.currentTime;
-        let prevEnd = senderPlayHead[chunk.senderId] || 0;
-        if (prevEnd - now > 0.55) prevEnd = now + 0.01;
-        const startAt = Math.max(now + 0.01, prevEnd);
+        const prevEnd = senderPlayHead[chunk.senderId] || 0;
+        const lateBy = now - prevEnd;
+        let startAt = prevEnd;
+        if (lateBy > -0.01) {
+          // Buffer ran dry. If that was mid-sentence, hold more audio from now on.
+          if (!jitter.ended && lateBy < 1.5) {
+            jitter.target = Math.min(JITTER_MAX_SEC, jitter.target + Math.max(0.3, lateBy));
+          }
+          startAt = now + jitter.target;
+        } else {
+          jitter.target = Math.max(JITTER_START_SEC, jitter.target * 0.99);
+        }
+        jitter.ended = chunk.isFinal === true;
+
+        // Too far behind: catch up by playing slightly faster, never by skipping or overlapping
+        const rate = (startAt - now > jitter.target + 3) ? 1.1 : 1;
+        source.playbackRate.value = rate;
         source.start(startAt);
 
-        const endAt = startAt + buffer.duration;
+        const endAt = startAt + buffer.duration / rate;
         senderPlayHead[chunk.senderId] = endAt;
 
         if (!activeReceivers[chunk.senderId]) {
@@ -3536,7 +3653,7 @@
           pttWrap.classList.remove('talking', 'receiving');
           speakingStatus.className = 'speaking-status';
           speakingStatus.textContent = isWakeWordEnabled
-            ? '👂 พูด "Talk Talk" เพื่อเปิดไมค์ หรือกดปุ่มไมค์ค้างไว้'
+            ? '👂 พูด "' + CMD_MIC_ON + '" เพื่อเปิดไมค์ หรือกดปุ่มไมค์ค้างไว้'
             : 'พร้อมใช้งาน — กดค้างที่ไมค์เพื่อพูด';
           pttLabel.textContent = 'กดค้างเพื่อพูด';
         }
@@ -3648,6 +3765,120 @@
         lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
       }
 
+      // Loads the on-device voice isolation. Returns null (plain noise gate) where unsupported.
+      function loadDenoiser(ctx) {
+        if (!denoiserReady) {
+          denoiserReady = (async function () {
+            if (!ctx.audioWorklet || typeof WebAssembly === 'undefined' || ctx.sampleRate !== 48000) return null;
+            const res = await fetch('rnnoise.wasm');
+            if (!res.ok) throw new Error('rnnoise.wasm ' + res.status);
+            const module = await WebAssembly.compile(await res.arrayBuffer());
+            await ctx.audioWorklet.addModule('denoise-worklet.js');
+            return module;
+          })().catch(function (err) {
+            denoiserReady = null; // e.g. offline for a moment: try again next time
+            console.warn('Voice isolation unavailable', err);
+            return null;
+          });
+        }
+        return denoiserReady;
+      }
+
+      function createDenoiseNode(ctx, module) {
+        if (!module) return null;
+        try {
+          const node = new AudioWorkletNode(ctx, 'denoise', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+            channelCount: 1,
+            channelCountMode: 'explicit',
+            processorOptions: { module: module }
+          });
+          node.port.onmessage = function (ev) {
+            voiceProbability = ev.data;
+          };
+          return node;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function isMicStreamUsable() {
+        const t = micStream && micStream.getAudioTracks()[0];
+        return !!t && t.readyState === 'live' && !t.muted;
+      }
+
+      function closeMicStream() {
+        if (!micStream) return;
+        micStream.getTracks().forEach(function (t) {
+          t.onended = t.onmute = null;
+          t.stop();
+        });
+        micStream = null;
+      }
+
+      async function listAudioInputs() {
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          return devices.filter(function (d) { return d.kind === 'audioinput'; })
+            .map(function (d) { return d.deviceId; }).sort().join('|');
+        } catch (e) {
+          return micDeviceKey;
+        }
+      }
+
+      async function openMicStream() {
+        closeMicStream();
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: { ideal: true },
+            noiseSuppression: { ideal: true },
+            autoGainControl: { ideal: true },
+            channelCount: 1,
+            latency: 0.01
+          }
+        });
+        const track = micStream.getAudioTracks()[0];
+        track.onended = function () { scheduleMicRecovery(300); };
+        track.onmute = function () { scheduleMicRecovery(1200); };
+        micDeviceKey = await listAudioInputs();
+      }
+
+      // Headset connected, removed or taken by another app: move to the mic that works now
+      function scheduleMicRecovery(delayMs) {
+        clearTimeout(micRecoveryTimer);
+        micRecoveryTimer = setTimeout(recoverMic, delayMs);
+      }
+
+      async function recoverMic() {
+        if (isRecoveringMic || !micStream) return;
+        isRecoveringMic = true;
+        try {
+          const devicesChanged = (await listAudioInputs()) !== micDeviceKey;
+          if (isMicStreamUsable() && !devicesChanged) return;
+          if (!isTalking) {
+            closeMicStream(); // The next talk opens the current mic
+            return;
+          }
+          await openMicStream();
+          if (!isTalking || !micHighPass) {
+            closeMicStream();
+            return;
+          }
+          const ctx = ensureAudioContext();
+          if (micSource) { try { micSource.disconnect(); } catch (e) {} }
+          micSource = ctx.createMediaStreamSource(micStream);
+          micSource.connect(micDenoise || micHighPass);
+          updateAllPeerTracks();
+          addLog('🎧 สลับไปใช้ไมค์ที่เชื่อมต่ออยู่แล้ว');
+        } catch (err) {
+          addLog('⚠️ ไมค์หลุด กรุณาปิดแล้วเปิดไมค์ใหม่');
+        } finally {
+          isRecoveringMic = false;
+        }
+      }
+
       async function startTalking() {
         if (!inRoom || isTalking) return;
         talkWanted = true;
@@ -3664,23 +3895,17 @@
 
         isMicStarting = true;
         try {
-          if (!micStream) {
-            micStream = await navigator.mediaDevices.getUserMedia({
-              audio: {
-                echoCancellation: { ideal: true },
-                noiseSuppression: { ideal: true },
-                autoGainControl: { ideal: true },
-                channelCount: 1,
-                latency: 0.01
-              }
-            });
-          } else {
-            micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
+          // Tell iOS this page both plays and records, so it keeps one route for the headset
+          if (navigator.audioSession) {
+            try { navigator.audioSession.type = 'play-and-record'; } catch (e) {}
           }
+          if (!isMicStreamUsable()) await openMicStream();
+          micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
 
           const ctx = ensureAudioContext();
-          if (ctx.state === 'suspended') await ctx.resume();
+          if (ctx.state !== 'running') await ctx.resume();
           markAudioUnlocked();
+          const denoiseModule = await loadDenoiser(ctx);
 
           // Released (e.g. to answer the permission prompt) or left the room meanwhile: don't go live
           if (!inRoom || (!talkWanted && !isMicLocked)) {
@@ -3707,6 +3932,7 @@
           noiseFloorRms = 0.006;
           gateHoldUntil = 0;
           gateOpen = false;
+          recentRawBlocks = [];
 
           playBeep(880, 0.05);
           updateSpeakingUI();
@@ -3722,8 +3948,10 @@
           }).catch(function () {});
 
           // Studio-Grade Noise Suppression Chain (applies to BOTH WebRTC P2P and GAS Relay!):
-          // Mic -> 2-stage HighPass (220Hz) -> LowPass (3400Hz) -> Vocal Presence EQ -> Compressor -> Smooth Noise Gate -> P2P Out
+          // Mic -> RNNoise voice isolation -> 2-stage HighPass (220Hz) -> LowPass (3400Hz) -> Vocal Presence EQ -> Compressor -> Smooth Noise Gate -> P2P Out
           micSource = ctx.createMediaStreamSource(micStream);
+          voiceProbability = 0;
+          micDenoise = createDenoiseNode(ctx, denoiseModule);
 
           // Steep 24dB/oct High-Pass at 220Hz to eliminate AC hum, fan noise, and wind rumble
           micHighPass = ctx.createBiquadFilter();
@@ -3783,7 +4011,7 @@
             const rms = Math.sqrt(sum / (input.length / 4));
             currentMicRms = rms;
 
-            // Adaptive Noise Gate (opens smoothly on voice, holds 280ms, closes smoothly to 0 on silence)
+            // Adaptive Noise Gate (opens smoothly on voice, holds GATE_HOLD_MS, closes smoothly to 0 on silence)
             const nowMs = Date.now();
             const gatePct = Number(noiseGateSlider ? noiseGateSlider.value : 55);
             if (gatePct <= 0) {
@@ -3791,10 +4019,15 @@
               micGateGain.gain.setTargetAtTime(1, ctx.currentTime, 0.015);
             } else {
               const threshold = getNoiseGateThreshold();
-              if (rms >= threshold) {
-                gateHoldUntil = nowMs + 280;
+              // Once open, quieter speech (word endings, soft syllables) keeps it open
+              const loudEnough = rms >= (gateOpen ? threshold * 0.5 : threshold);
+              // With voice isolation, loud sounds that are not speech must not open the gate
+              const soundsLikeSpeech = !micDenoise || voiceProbability >= (gateOpen ? 0.3 : 0.6);
+              if (loudEnough && soundsLikeSpeech) {
+                gateHoldUntil = nowMs + GATE_HOLD_MS;
                 if (!gateOpen) {
                   gateOpen = true;
+                  restoreWordOnset();
                   micGateGain.gain.setTargetAtTime(1, ctx.currentTime, 0.012);
                 }
               } else {
@@ -3822,10 +4055,17 @@
               }
               recordedSamples.push(copy);
             }
+            recentRawBlocks.push(new Float32Array(input));
+            if (recentRawBlocks.length > 2) recentRawBlocks.shift();
           };
 
           // Connect DSP chain: Mic -> Filters -> Compressor -> Processor (for gate detector) & GateGain -> Analyser + P2P Output
-          micSource.connect(micHighPass);
+          if (micDenoise) {
+            micSource.connect(micDenoise);
+            micDenoise.connect(micHighPass);
+          } else {
+            micSource.connect(micHighPass);
+          }
           micHighPass.connect(micHighPass2);
           micHighPass2.connect(micLowPass);
           micLowPass.connect(micPresenceEq);
@@ -3837,7 +4077,10 @@
           micSinkGain.connect(ctx.destination);
 
           // Gated clean voice output -> WebRTC P2P & Visualizer Analyser
-          micCompressor.connect(micGateGain);
+          micGateDelay = ctx.createDelay(1);
+          micGateDelay.delayTime.value = GATE_LOOKAHEAD_SEC;
+          micCompressor.connect(micGateDelay);
+          micGateDelay.connect(micGateGain);
           micGateGain.connect(micAnalyser);
           micGateGain.connect(micProcessedDest);
 
@@ -3868,11 +4111,6 @@
         lockMicBtn.classList.remove('active-danger');
         lockMicBtn.textContent = '🎙️ ล็อกไมค์พูดต่อเนื่อง';
 
-        updateAllPeerTracks();
-        if (micStream) {
-          micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
-        }
-
         if (flushTimer) {
           clearInterval(flushTimer);
           flushTimer = null;
@@ -3880,10 +4118,22 @@
 
         flushAudioBuffer(true);
 
-        [micProcessor, micAnalyser, micGateGain, micCompressor, micPresenceEq, micLowPass, micHighPass2, micHighPass, micSource, micSinkGain].forEach(function (node) {
-          if (node) { try { node.disconnect(); } catch (e) {} }
-        });
         if (micProcessor) micProcessor.onaudioprocess = null;
+        const oldNodes = [micDenoise, micProcessor, micAnalyser, micGateGain, micGateDelay, micCompressor, micPresenceEq, micLowPass, micHighPass2, micHighPass, micSource, micSinkGain];
+        // Let the last syllable leave the look-ahead delay before cutting the P2P track
+        setTimeout(function () {
+          oldNodes.forEach(function (node) {
+            if (node) { try { node.disconnect(); } catch (e) {} }
+          });
+          if (oldNodes[0]) oldNodes[0].port.postMessage('stop');
+          if (isTalking) return;
+          updateAllPeerTracks();
+          if (micStream) {
+            micStream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+          }
+        }, GATE_LOOKAHEAD_SEC * 1000 + 40);
+        micGateDelay = null;
+        micDenoise = null;
         micProcessor = null;
         micAnalyser = null;
         micGateGain = null;
@@ -3905,7 +4155,7 @@
           applySpeakerOutputState();
         }, 180);
 
-        // Resume Wake Word ("Talk Talk") listening if enabled
+        // Resume voice command listening if enabled
         if (inRoom && isWakeWordEnabled) {
           setTimeout(startWakeWordListener, 450);
         }
@@ -3924,6 +4174,14 @@
             speaking: false
           }).catch(function () {});
         }
+      }
+
+      // The gate only opens once a word is already under way: put back the blocks it muted just before
+      function restoreWordOnset() {
+        if (!isLoopback && allOtherPeersUseP2P()) return;
+        recordedSamples.splice(Math.max(0, recordedSamples.length - recentRawBlocks.length));
+        recordedSamples = recordedSamples.concat(recentRawBlocks);
+        recentRawBlocks = [];
       }
 
       function flushAudioBuffer(isFinal) {
@@ -3951,32 +4209,85 @@
         // Skip uploading silent chunks when anti-echo noise gate is active
         if (isAntiEchoEnabled && !chunkHasVoice && !isFinal) return;
         chunkHasVoice = false;
-        if (activeUploads >= 3 && !isFinal) return;
 
-        const b64 = encodeSamplesToUlawBase64(merged, audioCtx.sampleRate);
-        const payload = {
-          action: 'push',
-          roomId: roomId,
-          roomToken: roomToken,
-          clientId: clientId,
-          senderName: userName,
-          sampleRate: TARGET_SAMPLE_RATE,
-          ulawBase64: b64,
-          speaking: !isFinal,
+        uploadQueue.push({
+          samples: merged,
+          rate: audioCtx.sampleRate,
           isFinal: isFinal,
-          firstChunk: isFirstChunkOfTurn
-        };
+          first: isFirstChunkOfTurn
+        });
         isFirstChunkOfTurn = false;
-
         lastActivityAt = Date.now();
-        activeUploads++;
-        gasPost(payload)
-          .catch(function (err) {
-            addLog('⚠️ ส่งเสียงไม่สำเร็จ: ' + (err && err.message ? err.message : err));
-          })
-          .finally(function () {
-            activeUploads = Math.max(0, activeUploads - 1);
+
+        let backlogSec = uploadQueue.reduce(function (sum, seg) { return sum + seg.samples.length / seg.rate; }, 0);
+        while (backlogSec > MAX_BACKLOG_SEC && uploadQueue.length > 1) {
+          const dropped = uploadQueue.shift();
+          backlogSec -= dropped.samples.length / dropped.rate;
+          addLog('⚠️ เน็ตช้ามาก ต้องข้ามเสียงบางส่วน');
+        }
+        pumpUploads();
+      }
+
+      // One upload at a time keeps speech in order. Audio recorded meanwhile waits in the queue
+      // and goes out as one longer chunk, so a slow server adds delay instead of losing words.
+      async function pumpUploads() {
+        if (isUploading || !uploadQueue.length) return;
+        isUploading = true;
+        const session = uploadSession;
+
+        while (session === uploadSession && uploadQueue.length) {
+          const parts = [uploadQueue.shift()];
+          let len = parts[0].samples.length;
+          const rate = parts[0].rate;
+          while (uploadQueue.length && !parts[parts.length - 1].isFinal &&
+                 (len + uploadQueue[0].samples.length) / rate <= MAX_UPLOAD_SEC) {
+            len += uploadQueue[0].samples.length;
+            parts.push(uploadQueue.shift());
+          }
+          const merged = new Float32Array(len);
+          let offset = 0;
+          parts.forEach(function (seg) {
+            merged.set(seg.samples, offset);
+            offset += seg.samples.length;
           });
+          const isFinal = parts[parts.length - 1].isFinal;
+
+          await uploadWithRetry({
+            action: 'push',
+            roomId: roomId,
+            roomToken: roomToken,
+            clientId: clientId,
+            senderName: userName,
+            sampleRate: TARGET_SAMPLE_RATE,
+            ulawBase64: encodeSamplesToUlawBase64(merged, rate),
+            speaking: !isFinal,
+            isFinal: isFinal,
+            firstChunk: parts[0].first
+          }, session);
+        }
+        if (session === uploadSession) isUploading = false;
+      }
+
+      async function uploadWithRetry(payload, session) {
+        let lastError = '';
+        for (let attempt = 1; attempt <= UPLOAD_MAX_ATTEMPTS && session === uploadSession; attempt++) {
+          const aborter = new AbortController();
+          const timer = setTimeout(function () { aborter.abort(); }, UPLOAD_TIMEOUT_MS);
+          try {
+            const res = await gasPost(payload, aborter.signal);
+            if (res && res.ok) return;
+            lastError = (res && res.error) || 'no response';
+            if (/unauthorized/i.test(lastError)) break;
+          } catch (err) {
+            lastError = err && err.message ? err.message : String(err);
+          } finally {
+            clearTimeout(timer);
+          }
+          if (attempt < UPLOAD_MAX_ATTEMPTS) {
+            await new Promise(function (r) { setTimeout(r, 300 * attempt); });
+          }
+        }
+        if (session === uploadSession) addLog('⚠️ ส่งเสียงไม่สำเร็จ: ' + lastError);
       }
 
       // ==================== Polling ====================
@@ -4227,7 +4538,7 @@
           lockMicBtn.classList.add('active-danger');
           lockMicBtn.textContent = '🔴 ปิดไมค์ 2 ทาง';
           startTalking().then(function () {
-            // Keep listening for "Talk Talk ปิดไมค์" while locked mic is active
+            // Keep listening for the mic-off command while locked mic is active
             if (isTalking && isWakeWordEnabled) {
               setTimeout(startWakeWordListener, 500);
             }
@@ -4238,13 +4549,13 @@
       wakeWordBtn.addEventListener('click', function () {
         isWakeWordEnabled = !isWakeWordEnabled;
         wakeWordBtn.classList.toggle('active', isWakeWordEnabled);
-        wakeWordBtn.textContent = isWakeWordEnabled ? '🗣️ "Talk Talk": เปิด' : '🗣️ "Talk Talk": ปิด';
+        wakeWordBtn.textContent = isWakeWordEnabled ? '🗣️ คำสั่งเสียง: เปิด' : '🗣️ คำสั่งเสียง: ปิด';
         if (isWakeWordEnabled) {
-          addLog('👂 เปิดโหมดรอฟังคำสั่งเสียง "Talk Talk"');
+          addLog('👂 เปิดโหมดรอฟังคำสั่งเสียง (เปิด: "' + CMD_MIC_ON + '" / ปิด: "' + CMD_MIC_OFF + '")');
           if (inRoom && !isTalking) startWakeWordListener();
         } else {
           stopWakeWordListener();
-          addLog('🔇 ปิดโหมดคำสั่งเสียง "Talk Talk"');
+          addLog('🔇 ปิดโหมดคำสั่งเสียง');
         }
         updateSpeakingUI();
       });
@@ -4293,6 +4604,19 @@
           noiseGateVal.textContent = val === 0 ? 'ปิด' : (val + '%');
         });
       }
+
+      if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', function () {
+          if (inRoom) ensureAudioContext();
+          scheduleMicRecovery(800);
+        });
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && inRoom) {
+          ensureAudioContext();
+          scheduleMicRecovery(300);
+        }
+      });
 
       window.addEventListener('beforeunload', function () {
         closeAllPeers();
