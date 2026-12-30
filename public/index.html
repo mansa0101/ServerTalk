@@ -938,32 +938,32 @@
       color: var(--danger);
     }
 
+    /* the wave has its own space on top; the mic sits below it, nearer the thumb */
     .ptt-wrap {
-      position: relative;
-      display: grid;
-      place-items: center;
-      margin: 0 -20px 14px;
-      height: clamp(190px, 37vh, 310px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 0 -20px 16px;
+      height: clamp(190px, 40vh, 340px);
     }
     .wave-canvas {
-      position: absolute;
-      inset: 0;
+      order: -1;
+      flex: 1 1 0;
+      min-height: 0;
       width: 100%;
-      height: 100%;
       pointer-events: none;
     }
 
     .ptt-btn {
       position: relative;
       z-index: 2;
-      aspect-ratio: 1;
       padding: 0;
       border: none;
-      border-radius: 50%;
+      border-radius: 32px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 6px;
       touch-action: none;
       user-select: none;
@@ -971,7 +971,9 @@
       -webkit-touch-callout: none;
       isolation: isolate;
       transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-      height: 100%;
+      flex: none;
+      width: min(260px, 70%);
+      height: 148px;
       background: none;
       box-shadow: none;
       color: #fff;
@@ -1666,8 +1668,11 @@
         height: 190px;
       }
       .ptt-btn svg {
-        width: 68px;
-        height: 68px;
+        width: 64px;
+        height: 64px;
+      }
+      .ptt-btn {
+        height: 102px;
       }
       .ptt-label {
         font-size: 14px;
@@ -3758,7 +3763,7 @@
         function resizeCanvas() {
           const rect = waveCanvas.getBoundingClientRect();
           cw = Math.max(260, Math.round(rect.width || 420));
-          ch = Math.max(140, Math.round(rect.height || 184));
+          ch = Math.max(60, Math.round(rect.height || 184));
           waveCanvas.width = cw * dpr;
           waveCanvas.height = ch * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
