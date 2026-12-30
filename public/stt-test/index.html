@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>ทดลองแสดงข้อความขณะพูด - ServTalk</title>
+<style>
+  @font-face { font-family: Anuphan; font-weight: 400; font-display: swap; src: url(../fonts/anuphan-thai-400.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+  @font-face { font-family: Anuphan; font-weight: 400; font-display: swap; src: url(../fonts/anuphan-latin-400.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  @font-face { font-family: Anuphan; font-weight: 600; font-display: swap; src: url(../fonts/anuphan-thai-600.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+  @font-face { font-family: Anuphan; font-weight: 600; font-display: swap; src: url(../fonts/anuphan-latin-600.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  :root { color-scheme: dark; --text: #f4f3ff; --muted: #aeabd0; --primary: linear-gradient(100deg, #0b76ad, #4f46e5 38%, #8b35e0 70%, #c9267f); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #070713; color: var(--text); font: 400 16px/1.55 Anuphan, system-ui, sans-serif; }
+  main { max-width: 560px; height: 100dvh; margin: auto; display: flex; flex-direction: column; gap: 14px;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 20px; line-height: 1.4; font-weight: 600; margin: 0; }
+  p { margin: 0; } .muted { color: var(--muted); font-size: 14px; }
+  #log { flex: 1; min-height: 0; overflow-y: auto; border-radius: 16px; background: #12122a; padding: 16px; font-size: 22px; line-height: 1.6; overflow-wrap: anywhere; }
+  #log p + p { margin-top: 8px; }
+  #log .now { color: #67e8f9; }
+  #log .hint { color: var(--muted); font-size: 16px; }
+  #meter { height: 6px; border-radius: 9px; background: #191936; overflow: hidden; }
+  #meter i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: linear-gradient(100deg, #38e0ff, #6366f1 38%, #a855f7 68%, #ec4899); }
+  button { font: 600 17px/1.4 Anuphan, system-ui, sans-serif; color: #fff; border: 0; border-radius: 999px; min-height: 56px; padding: 12px 20px; width: 100%; background: var(--primary); }
+  button.live { background: #191936; box-shadow: inset 0 0 0 2px #ff8fc4; color: #ff8fc4; }
+  button:disabled { opacity: .55; }
+  .row { display: flex; gap: 10px; } .row button { min-height: 44px; font-size: 15px; padding: 8px; background: #191936; color: var(--text); }
+  button:focus-visible { outline: 3px solid #67e8f9; outline-offset: 2px; }
+  #error { color: #ff8fc4; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ทดลองแสดงข้อความขณะพูด</h1>
+    <p class="muted">แปลงในเครื่องนี้ เสียงไม่ถูกส่งออกไปไหน หน้านี้แยกจากห้องคุยจริง</p>
+  </header>
+  <div id="log" aria-live="polite"><p class="hint" id="hint">ครั้งแรกต้องโหลดตัวแปลงเสียงภาษาไทย 157 MB ลงเครื่อง แนะนำให้ต่อ Wi-Fi และเปิดหน้านี้ค้างไว้จนโหลดเสร็จ</p></div>
+  <p id="error" role="alert" hidden></p>
+  <p class="muted" id="status" role="status"></p>
+  <div id="meter"><i></i></div>
+  <div class="row" id="tools" hidden><button id="copy">คัดลอกผลทดสอบ</button><button id="clear">ล้างข้อความ</button></div>
+  <button id="main">โหลดตัวแปลงเสียง</button>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), bar = $('meter').firstElementChild, main = $('main');
+const FLAG = 'servtalk-stt-loading';
+let state = 'idle', worker, ctx, stream, node, lock, now = null, info = {}, times = [], lines = [];
+const flag = v => { try { v ? localStorage.setItem(FLAG, v) : localStorage.removeItem(FLAG); } catch (e) {} };
+const fail = t => { $('error').textContent = t; $('error').hidden = !t; };
+const mb = n => Math.round(n / 1e6);
+const median = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+try { if (localStorage.getItem(FLAG)) { fail('ครั้งก่อนหน้านี้ปิดตัวเองระหว่างเตรียมตัวแปลงเสียง หน่วยความจำของเครื่องอาจไม่พอ ลองปิดแอปอื่นแล้วโหลดใหม่'); info.crashed = true; flag(); } } catch (e) {}
+
+main.onclick = () => { if (state === 'idle') load(); else if (state === 'ready') start(); else if (state === 'live') stop(); };
+
+function load() {
+  state = 'loading'; main.disabled = true; main.textContent = 'กำลังโหลด...'; fail('');
+  worker = new Worker('stt-worker.js');
+  worker.onerror = e => broke(e.message || 'worker');
+  worker.onmessage = ({ data: m }) => {
+    if (m.type === 'progress') { $('status').textContent = 'โหลดแล้ว ' + mb(m.got) + ' จาก ' + mb(m.total) + ' MB'; bar.style.transform = 'scaleX(' + m.got / m.total + ')'; }
+    else if (m.type === 'preparing') { flag('1'); $('status').textContent = 'กำลังเตรียมตัวแปลงเสียง...'; }
+    else if (m.type === 'ready') {
+      flag(); Object.assign(info, { loadSec: +(m.ms / 1000).toFixed(1), cached: m.cached, threads: m.threads });
+      state = 'ready'; main.disabled = false; main.textContent = 'เปิดไมค์'; bar.style.transform = 'scaleX(0)';
+      $('status').textContent = 'พร้อมแล้ว'; $('hint').textContent = 'แตะ "เปิดไมค์" แล้วพูดภาษาไทยตามปกติ ข้อความจะขึ้นตรงนี้ขณะที่คุณพูด';
+    }
+    else if (m.type === 'text') show(m);
+    else if (m.type === 'stopped') { state = 'ready'; main.disabled = false; main.textContent = 'เปิดไมค์'; $('tools').hidden = !lines.length; }
+    else if (m.type === 'error') broke(m.message);
+  };
+  worker.postMessage({ type: 'load' });
+}
+function broke(why) {
+  flag(); release(); if (worker) worker.terminate();
+  state = 'idle'; main.disabled = false; main.className = ''; main.textContent = 'ลองโหลดใหม่'; bar.style.transform = 'scaleX(0)'; $('status').textContent = '';
+  fail('ตัวแปลงเสียงหยุดทำงาน ตรวจสัญญาณอินเทอร์เน็ตแล้วลองใหม่ (' + why + ')');
+}
+function show(m) {
+  if (!m.text) { if (m.final && now) { now.remove(); now = null; } return; }
+  $('hint').hidden = true;
+  if (!now) { now = document.createElement('p'); now.className = 'now'; $('log').append(now); }
+  now.textContent = m.text;
+  if (m.final) { now.className = ''; now = null; lines.push(m.text); }
+  else { times.push(m.ms); if (times.length > 300) times.shift(); $('status').textContent = 'แปลงเสียงรอบละ ' + (median(times) / 1000).toFixed(1) + ' วินาที'; }
+  $('log').scrollTop = $('log').scrollHeight;
+}
+const TAP = 'registerProcessor("tap",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(4096);this.n=0}process(i){const c=i[0][0];if(c){this.b.set(c,this.n);this.n+=c.length;if(this.n>=4096){this.port.postMessage(this.b.slice());this.n=0}}return true}})';
+async function start() {
+  state = 'opening'; main.disabled = true; fail('');
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const resumed = ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: { ideal: true }, noiseSuppression: { ideal: true }, autoGainControl: { ideal: true }, channelCount: 1 } });
+    await resumed;
+    const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+    await ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+    node = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 1 });
+    info.mic = stream.getAudioTracks()[0].label; info.rate = ctx.sampleRate;
+    worker.postMessage({ type: 'start', rate: ctx.sampleRate });
+    node.port.onmessage = e => {
+      let p = 0; for (const v of e.data) p = Math.max(p, Math.abs(v));
+      bar.style.transform = 'scaleX(' + Math.min(1, p * 1.6) + ')';
+      worker.postMessage({ type: 'audio', pcm: e.data }, [e.data.buffer]);
+    };
+    ctx.createMediaStreamSource(stream).connect(node); node.connect(ctx.destination); // The node outputs silence
+    stream.getAudioTracks()[0].onended = () => { if (state === 'live') { stop(); fail('ไมค์ถูกตัดการเชื่อมต่อ แตะเปิดไมค์อีกครั้ง'); } };
+    try { lock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    state = 'live'; main.disabled = false; main.className = 'live'; main.textContent = 'ปิดไมค์'; $('status').textContent = 'กำลังฟัง พูดได้เลย'; $('tools').hidden = true;
+  } catch (e) {
+    release(); state = 'ready'; main.disabled = false;
+    fail(e.name === 'NotAllowedError' ? 'ยังไม่ได้อนุญาตให้ใช้ไมค์ อนุญาตในการตั้งค่าของเบราว์เซอร์แล้วลองใหม่' : 'เปิดไมค์ไม่ได้ (' + (e.message || e.name) + ')');
+  }
+}
+function release() {
+  if (node) { node.port.onmessage = null; node.disconnect(); node = null; }
+  if (stream) { stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; }
+  if (ctx) { ctx.close(); ctx = null; } if (lock) { lock.release(); lock = null; }
+  bar.style.transform = 'scaleX(0)';
+}
+function stop() { release(); state = 'stopping'; main.disabled = true; main.className = ''; main.textContent = 'กำลังแปลงช่วงสุดท้าย...'; worker.postMessage({ type: 'stop' }); }
+$('clear').onclick = () => { document.querySelectorAll('#log p:not(#hint)').forEach(p => p.remove()); lines = []; now = null; $('hint').hidden = false; $('tools').hidden = true; };
+$('copy').onclick = async () => {
+  const t = lines.join('\n') + '\n\n' + JSON.stringify(Object.assign({ roundMs: Math.round(median(times) || 0), slowestMs: Math.round(Math.max(0, ...times)), ua: navigator.userAgent }, info));
+  try { await navigator.clipboard.writeText(t); $('copy').textContent = 'คัดลอกแล้ว'; setTimeout(() => { $('copy').textContent = 'คัดลอกผลทดสอบ'; }, 1500); } catch (e) { fail('คัดลอกไม่ได้ ถ่ายภาพหน้าจอแทนได้'); }
+};
+</script>
+</body>
+</html>
