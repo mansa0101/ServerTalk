@@ -2124,7 +2124,9 @@
       // Leave LINE before login, so the user signs in only once. The parameter prevents a loop.
       if (IS_LINE && !TRIED_EXTERNAL) window.location.replace(getExternalUrl());
 
-      const TARGET_SAMPLE_RATE = 8000;
+      const RELAY_SAMPLE_RATE = 16000;    // Carries voice up to about 7 kHz
+      const RELAY_SLOW_SAMPLE_RATE = 8000; // For long catch-up chunks, which would pass the server's size limit
+      const RELAY_WIDE_MAX_SEC = 4;       // 4 s at 16 kHz is 85 KB of base64; the server takes 95 KB
       const CHUNK_DURATION_MS = 300;      // Faster 300ms chunks for low-latency relay
       const MIN_CHUNK_SAMPLES = 300;
       const MAX_UPLOAD_SEC = 6;           // Longest audio merged into one upload (server limit ~8.9s)
@@ -4405,23 +4407,43 @@
         return (sign ? -sample : sample) / 32768;
       }
 
+      // Windowed-sinc resampling. Sound above what the new rate can carry has to be filtered out,
+      // or it folds back into the voice as a harsh false tone (heard mostly on "s").
       function resampleFloat32(input, fromRate, toRate) {
-        if (fromRate === toRate) return input;
+        if (fromRate === toRate || !input.length) return input;
         const ratio = fromRate / toRate;
-        const outLen = Math.floor(input.length / ratio);
-        const out = new Float32Array(outLen);
-        for (let i = 0; i < outLen; i++) {
-          const srcIdx = i * ratio;
-          const idx0 = Math.floor(srcIdx);
-          const idx1 = Math.min(idx0 + 1, input.length - 1);
-          const frac = srcIdx - idx0;
-          out[i] = input[idx0] * (1 - frac) + input[idx1] * frac;
+        const half = Math.ceil(16 * Math.max(1, ratio));
+        const last = input.length - 1;
+        const kernels = {}; // One filter per position between input samples; 48 kHz needs just one
+        const out = new Float32Array(Math.floor(input.length / ratio));
+        for (let i = 0; i < out.length; i++) {
+          const base = Math.floor(i * ratio);
+          const phase = Math.round((i * ratio - base) * 256);
+          const kernel = kernels[phase] || (kernels[phase] = makeLowPassKernel(half, phase / 256, 0.45 / Math.max(1, ratio)));
+          let sum = 0;
+          for (let k = 0; k < kernel.length; k++) {
+            const j = base - half + k;
+            sum += input[j < 0 ? 0 : j > last ? last : j] * kernel[k];
+          }
+          out[i] = sum;
         }
         return out;
       }
 
-      function encodeSamplesToUlawBase64(floatSamples, inputRate) {
-        const resampled = resampleFloat32(floatSamples, inputRate, TARGET_SAMPLE_RATE);
+      function makeLowPassKernel(half, offset, cutoff) {
+        const kernel = new Float32Array(2 * half + 1);
+        let total = 0;
+        for (let k = 0; k < kernel.length; k++) {
+          const x = k - half - offset;
+          const sinc = x === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * x) / (Math.PI * x);
+          kernel[k] = Math.abs(x) >= half ? 0 : sinc * (0.5 + 0.5 * Math.cos(Math.PI * x / half));
+          total += kernel[k];
+        }
+        return kernel.map(function (v) { return v / total; });
+      }
+
+      function encodeSamplesToUlawBase64(floatSamples, inputRate, outputRate) {
+        const resampled = resampleFloat32(floatSamples, inputRate, outputRate);
         const bytes = new Uint8Array(resampled.length);
         for (let i = 0; i < resampled.length; i++) {
           bytes[i] = linearToUlawSample(resampled[i]);
@@ -4469,7 +4491,7 @@
         const samples = decodeUlawBase64ToFloat32(chunk.ulawBase64);
         if (!samples.length) return;
 
-        const sampleRate = chunk.sampleRate || TARGET_SAMPLE_RATE;
+        const sampleRate = chunk.sampleRate || RELAY_SLOW_SAMPLE_RATE;
         const buffer = ctx.createBuffer(1, samples.length, sampleRate);
         buffer.getChannelData(0).set(samples);
 
@@ -4865,26 +4887,31 @@
           }).catch(function () {});
 
           // Studio-Grade Noise Suppression Chain (applies to BOTH WebRTC P2P and GAS Relay!):
-          // Mic -> RNNoise voice isolation -> 2-stage HighPass (220Hz) -> LowPass (3400Hz) -> Vocal Presence EQ -> Compressor -> Smooth Noise Gate -> P2P Out
+          // Mic -> RNNoise voice isolation -> 2-stage HighPass -> LowPass -> Vocal Presence EQ -> Compressor -> Smooth Noise Gate -> P2P Out
           micSource = ctx.createMediaStreamSource(micStream);
           voiceProbability = 0;
           micDenoise = createDenoiseNode(ctx, denoiseModule);
 
-          // Steep 24dB/oct High-Pass at 220Hz to eliminate AC hum, fan noise, and wind rumble
+          // Voice isolation already removes noise, so the full speech range (80-8000Hz) can pass.
+          // Without it, only the narrow telephone range keeps hum and hiss out.
+          const voiceLowHz = micDenoise ? 80 : 220;
+          const voiceHighHz = micDenoise ? 8000 : 3400;
+
+          // Steep 24dB/oct High-Pass against AC hum, fan noise, and wind rumble
           micHighPass = ctx.createBiquadFilter();
           micHighPass.type = 'highpass';
-          micHighPass.frequency.value = 220;
+          micHighPass.frequency.value = voiceLowHz;
           micHighPass.Q.value = 0.8;
 
           micHighPass2 = ctx.createBiquadFilter();
           micHighPass2.type = 'highpass';
-          micHighPass2.frequency.value = 220;
+          micHighPass2.frequency.value = voiceLowHz;
           micHighPass2.Q.value = 0.7;
 
-          // Low-Pass at 3400Hz to eliminate high-frequency mic hiss & static
+          // Low-Pass against high-frequency mic hiss & static
           micLowPass = ctx.createBiquadFilter();
           micLowPass.type = 'lowpass';
-          micLowPass.frequency.value = 3400;
+          micLowPass.frequency.value = voiceHighHz;
           micLowPass.Q.value = 0.7;
 
           // Gentle vocal clarity boost at 1800Hz
@@ -5166,6 +5193,7 @@
             offset += seg.samples.length;
           });
           const isFinal = parts[parts.length - 1].isFinal;
+          const relayRate = len / rate <= RELAY_WIDE_MAX_SEC ? RELAY_SAMPLE_RATE : RELAY_SLOW_SAMPLE_RATE;
 
           await uploadWithRetry({
             action: 'push',
@@ -5173,8 +5201,8 @@
             roomToken: roomToken,
             clientId: clientId,
             senderName: userName,
-            sampleRate: TARGET_SAMPLE_RATE,
-            ulawBase64: encodeSamplesToUlawBase64(merged, rate),
+            sampleRate: relayRate,
+            ulawBase64: encodeSamplesToUlawBase64(merged, rate, relayRate),
             speaking: !isFinal,
             isFinal: isFinal,
             firstChunk: parts[0].first
