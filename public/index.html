@@ -1358,7 +1358,7 @@
       color: var(--soft-ink);
       font-weight: 600;
     }
-    #lobbyRoomsCard .field-header .btn-ghost {
+    #refreshRoomsBtn {
       width: 44px;
       height: 44px;
       padding: 0;
@@ -1504,8 +1504,17 @@
       filter: drop-shadow(0 0 14px rgba(140, 90, 255, 0.75));
     }
     .account-actions button,
-    #lobbyRoomsCard .field-header .btn-ghost {
+    #refreshRoomsBtn {
       background: var(--ctl);
+    }
+    /* text-only, so it stays quieter than the field and the main button */
+    #roomPwKeyboardBtn {
+      padding: 0 4px;
+      background: none;
+      border-color: transparent;
+      box-shadow: none;
+      font-size: 14px;
+      color: var(--muted);
     }
     input[type="range"] {
       accent-color: #a78bfa;
@@ -1846,9 +1855,12 @@
             </div>
 
             <div class="field">
-              <label for="loginPasswordInput">รหัสห้อง</label>
+              <div class="field-header">
+                <label for="loginPasswordInput">รหัสห้อง</label>
+                <button id="roomPwKeyboardBtn" type="button" class="btn-ghost">รหัสมีตัวอักษร</button>
+              </div>
               <div class="password-wrap">
-                <input id="loginPasswordInput" class="input" type="password" maxlength="50" placeholder="กรอกรหัสห้อง" />
+                <input id="loginPasswordInput" class="input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="50" placeholder="กรอกรหัสห้อง" />
                 <button id="toggleLoginPwBtn" type="button" class="eye-btn" data-ic aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
@@ -1869,9 +1881,9 @@
             </div>
 
             <div class="field">
-              <label for="newRoomPasswordInput">ตั้งรหัสห้อง (Password)</label>
+              <label for="newRoomPasswordInput">ตั้งรหัสห้อง (ตัวเลข)</label>
               <div class="password-wrap">
-                <input id="newRoomPasswordInput" class="input" type="password" maxlength="50" placeholder="ตั้งรหัสผ่านสำหรับเข้าห้อง (เว้นว่างได้ถ้าเปิดสาธารณะ)" />
+                <input id="newRoomPasswordInput" class="input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="50" placeholder="ตัวเลขเท่านั้น เว้นว่างได้" />
                 <button id="toggleNewPwBtn" type="button" class="eye-btn" data-ic aria-label="แสดงรหัสผ่าน"></button>
               </div>
             </div>
@@ -2316,6 +2328,7 @@
       const roomSelect = document.getElementById('roomSelect');
       const refreshRoomsBtn = document.getElementById('refreshRoomsBtn');
       const loginPasswordInput = document.getElementById('loginPasswordInput');
+      const roomPwKeyboardBtn = document.getElementById('roomPwKeyboardBtn');
       const toggleLoginPwBtn = document.getElementById('toggleLoginPwBtn');
       const loginSubmitBtn = document.getElementById('loginSubmitBtn');
       const showCreateRoomBtn = document.getElementById('showCreateRoomBtn');
@@ -3023,8 +3036,19 @@
         }
       }
 
+      // Room passwords use the number keypad. Rooms made before this may have letters in theirs,
+      // and only a hash is stored, so the full keyboard stays one tap away.
+      function setRoomPwKeyboard(numbersOnly) {
+        loginPasswordInput.inputMode = numbersOnly ? 'numeric' : 'text';
+        if (numbersOnly) loginPasswordInput.setAttribute('pattern', '[0-9]*');
+        else loginPasswordInput.removeAttribute('pattern');
+        roomPwKeyboardBtn.textContent = numbersOnly ? 'รหัสมีตัวอักษร' : 'ใช้แป้นตัวเลข';
+      }
+
       function updatePasswordPlaceholder() {
         const selected = availableRooms.find(function (r) { return r.id === roomSelect.value; });
+        setRoomPwKeyboard(true);
+        roomPwKeyboardBtn.classList.toggle('hidden', !!selected && !selected.hasPassword);
         if (selected && !selected.hasPassword) {
           loginPasswordInput.placeholder = 'ห้องนี้ไม่ตั้งรหัสผ่าน (เว้นว่างแล้วกดเข้าห้องได้เลย)';
         } else {
@@ -3096,11 +3120,17 @@
           return;
         }
 
+        const newPass = newRoomPasswordInput.value.trim();
+        if (!/^[0-9]*$/.test(newPass)) {
+          showLoginAlert('รหัสห้องใช้ได้เฉพาะตัวเลข 0-9');
+          newRoomPasswordInput.focus();
+          return;
+        }
+
         userName = nameVal;
         try { localStorage.setItem('servtalk_name', userName); } catch (e) {}
         ensureAudioContext();
 
-        const newPass = newRoomPasswordInput.value.trim();
         createSubmitBtn.disabled = true;
         createSubmitBtn.textContent = 'กำลังสร้างห้อง...';
         try {
@@ -5317,6 +5347,12 @@
         if (e.key === 'Enter') handleCreateRoomSubmit();
       });
 
+      roomPwKeyboardBtn.addEventListener('click', function () {
+        const toNumbers = loginPasswordInput.inputMode !== 'numeric';
+        loginPasswordInput.blur();
+        setRoomPwKeyboard(toNumbers);
+        loginPasswordInput.focus();
+      });
       toggleLoginPwBtn.addEventListener('click', function () {
         loginPasswordInput.type = loginPasswordInput.type === 'password' ? 'text' : 'password';
       });
