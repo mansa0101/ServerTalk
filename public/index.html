@@ -2211,6 +2211,7 @@
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
       const AUTO_MIC_TICK_MS = 150;       // How often to check whether someone in the room is speaking
       const AUTO_MIC_VOICE_LEVEL = 0.01;  // Received voices are noise-gated, so silence arrives as about 0
+      const AUTO_MIC_SNOOZE_MS = 3000;    // After the user closes an auto-opened mic: wait for a pause this long
       const CMD_MIC_ON = 'ServTalk turn on the microphone';
       const CMD_MIC_OFF = 'ServTalk turn off the microphone';
       const CALIBRATE_REPEATS = 3;
@@ -2291,7 +2292,8 @@
       let isAutoOpened = false;           // The mic is open because someone spoke, not because the user tapped
       let isAutoMicSnoozed = false;       // The user closed the mic: wait for the room to go quiet first
       let autoMicTimer = null;
-      let roomVoiceAt = 0;                // When someone else was last heard
+      let roomVoiceAt = 0;                // When someone else was last heard, delayed playback included
+      let roomSpokeAt = 0;                // When someone else's voice last arrived
       let peerVoiceTicks = 0;
       let relayVoiceArrived = false;
       let isWakeWordEnabled = false;
@@ -3849,20 +3851,58 @@
 
       // Listens to the voice itself. The server's "speaking" flag only means that a mic is open,
       // so auto-opened mics would keep opening each other.
+      // Not every browser reports the level the same way (iPhones on iOS 15 are the oldest in use), so
+      // two sources are read and either one is enough.
       function isPeerVoiceHeard() {
+        const now = Date.now();
         let heard = false;
         Object.keys(peers).forEach(function (pid) {
           const p = peers[pid];
           if (!p.connected) return;
-          p.pc.getReceivers().forEach(function (receiver) {
-            const src = receiver.getSynchronizationSources ? receiver.getSynchronizationSources()[0] : null;
-            if (!src) return;
-            const isFresh = src.rtpTimestamp !== p.lastRtpTimestamp; // The last level stays after packets stop
-            p.lastRtpTimestamp = src.rtpTimestamp;
-            if (isFresh && src.audioLevel >= AUTO_MIC_VOICE_LEVEL) heard = true;
-          });
+          let level = -1;
+          try {
+            p.pc.getReceivers().forEach(function (receiver) {
+              const sources = receiver.getSynchronizationSources ? receiver.getSynchronizationSources() : [];
+              if (!sources.length || typeof sources[0].audioLevel !== 'number') return;
+              level = Math.max(level, 0);
+              // The last level stays after packets stop, so it only counts when the timestamp moves
+              if (sources[0].rtpTimestamp !== p.lastRtpTimestamp) level = Math.max(level, sources[0].audioLevel);
+              p.lastRtpTimestamp = sources[0].rtpTimestamp;
+            });
+          } catch (e) {}
+          readPeerStatsLevel(p);
+          if (now - (p.statsLevelAt || 0) < 1000) level = Math.max(level, p.statsLevel);
+          if (level >= 0) p.levelSeenAt = now;
+
+          if (level >= AUTO_MIC_VOICE_LEVEL) heard = true;
+          // This browser gives no level at all: an open mic is the best sign left
+          const user = latestUsers.find(function (u) { return u.id === pid; });
+          if (user && user.speaking && now - (p.levelSeenAt || 0) > 2000) heard = true;
         });
         return heard;
+      }
+
+      function readPeerStatsLevel(p) {
+        if (p.isReadingStats) return;
+        p.isReadingStats = true;
+        p.pc.getStats().then(function (report) {
+          report.forEach(function (st) {
+            if (st.type !== 'inbound-rtp' || (st.kind || st.mediaType) !== 'audio') return;
+            let level = typeof st.audioLevel === 'number' ? st.audioLevel : -1;
+            const energy = st.totalAudioEnergy;
+            const seconds = st.totalSamplesDuration;
+            if (typeof energy === 'number' && typeof seconds === 'number') {
+              const last = p.lastEnergy;
+              if (last && seconds > last.seconds) {
+                level = Math.max(level, Math.sqrt(Math.max(0, energy - last.energy) / (seconds - last.seconds)));
+              }
+              p.lastEnergy = { energy: energy, seconds: seconds };
+            }
+            if (level < 0) return;
+            p.statsLevel = level;
+            p.statsLevelAt = Date.now();
+          });
+        }).catch(function () {}).then(function () { p.isReadingStats = false; });
       }
 
       function noteRelayVoice(chunk) {
@@ -3881,8 +3921,9 @@
         relayVoiceArrived = false;
         const isPlaying = Object.keys(activeReceivers).some(function (id) { return id !== clientId; });
         if (spoke || isPlaying) roomVoiceAt = now;
+        if (spoke) roomSpokeAt = now;
 
-        if (isAutoMicSnoozed && now - roomVoiceAt >= WAKE_SILENCE_TIMEOUT_MS) {
+        if (isAutoMicSnoozed && now - roomSpokeAt >= AUTO_MIC_SNOOZE_MS) {
           isAutoMicSnoozed = false;
           updateSpeakingUI();
         }
@@ -3907,16 +3948,17 @@
         await startTalking();
         if (isTalking) {
           if (isAutoOpened) startSilenceAutoOffMonitor();
-        } else if (isAutoMicOn && !document.hidden) {
+        } else if (isAutoMicOn && !document.hidden && audioCtx.state === 'running') {
           setAutoMic(false); // The mic would not open: startTalking has shown why, so don't keep trying
         }
       }
 
-      // Closing the mic by hand wins over auto mic until the room has been quiet for 10 seconds
+      // Closing an auto-opened mic wins over the person now speaking: it stays closed until they pause.
+      // Closing a mic the user opened by hand is only the end of their turn, so the answer may open it again.
       function snoozeAutoMic() {
-        if (!isAutoMicOn) return;
+        if (!isAutoMicOn || !isAutoOpened) return;
         isAutoMicSnoozed = true;
-        roomVoiceAt = Date.now();
+        roomSpokeAt = Date.now();
       }
 
       // ==================== Complex Multi-Ribbon Holographic Soundwave (Under Mic) ====================
@@ -4861,7 +4903,7 @@
           speakingStatus.className = 'speaking-status';
           speakingStatus.textContent = isAutoMicOn
             ? (isAutoMicSnoozed
-              ? 'คุณปิดไมค์ไว้ จะเปิดเองอีกครั้งหลังห้องเงียบ 10 วิ'
+              ? 'คุณปิดไมค์ไว้ จะเปิดเองอีกครั้งเมื่อมีคนพูดรอบใหม่'
               : 'ไมค์จะเปิดเองเมื่อมีคนในห้องพูด')
             : isWakeWordEnabled
             ? 'พูด "' + CMD_MIC_ON + '" เพื่อเปิดไมค์ หรือแตะปุ่มไมค์'
@@ -5131,7 +5173,20 @@
           micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
 
           const ctx = ensureAudioContext();
-          if (ctx.state !== 'running') await ctx.resume();
+          if (ctx.state !== 'running') {
+            // Without a tap iOS may never answer, which would leave the mic stuck half-open
+            await Promise.race([ctx.resume(), new Promise(function (r) { setTimeout(r, 1500); })]);
+          }
+          if (ctx.state !== 'running') {
+            pauseMic();
+            resetTalkMode();
+            if (unlockBanner.classList.contains('hidden')) {
+              addLog('เบราว์เซอร์พักเสียงไว้ แตะหน้าจอหนึ่งครั้งเพื่อให้ไมค์เปิดได้');
+              unlockBanner.classList.remove('hidden');
+            }
+            updateSpeakingUI();
+            return;
+          }
           markAudioUnlocked();
           const denoiseModule = await loadDenoiser(ctx);
 
@@ -5733,7 +5788,7 @@
       });
 
       document.addEventListener('pointerdown', function () {
-        if (!isAudioUnlocked && inRoom) ensureAudioContext();
+        if (inRoom && (!isAudioUnlocked || audioCtx.state !== 'running')) ensureAudioContext();
       }, { passive: true });
 
       pttBtn.addEventListener('pointerdown', function (e) {

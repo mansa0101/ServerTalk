@@ -37,7 +37,7 @@ Colour never carries a state alone: the label changes too.
 ## Auto mic
 - `ไมค์ออโต้` in the room's bottom row is each user's own choice and is off on every entry. While on, that user's mic opens when someone else speaks; nobody else's does.
 - On is the wave gradient with a white icon, and the label says เปิด or ปิด.
-- The mic closes by itself after 10 seconds in which neither the user nor anyone else speaks. Closing it by hand keeps it closed until the room has been quiet for 10 seconds.
+- The mic closes by itself after 10 seconds in which neither the user nor anyone else speaks. Closing it by hand keeps it closed until the person speaking pauses for 3 seconds. Closing a mic the user opened by hand does not hold it back.
 - A mic the user opened by hand is never closed by this feature.
 
 ## One hand
