@@ -34,6 +34,12 @@ Colour never carries a state alone: the label changes too.
 | Held | Same as open | กำลังพูด... |
 | Someone else is talking | Same as closed; the wave turns emerald | กำลังรับฟัง: ชื่อ |
 
+## Auto mic
+- `ไมค์ออโต้` in the room's bottom row is each user's own choice and is off on every entry. While on, that user's mic opens when someone else speaks; nobody else's does.
+- On is the wave gradient with a white icon, and the label says เปิด or ปิด.
+- The mic closes by itself after 10 seconds in which neither the user nor anyone else speaks. Closing it by hand keeps it closed until the room has been quiet for 10 seconds.
+- A mic the user opened by hand is never closed by this feature.
+
 ## One hand
 - In the voice room every control is in the lower half: join requests, mic, leave, settings, speaker.
 - Leave is the easiest button to hit by accident, so it needs a second tap within 3 seconds.

@@ -1060,7 +1060,7 @@
     .dock-actions {
       display: grid;
       gap: 8px;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
     .toggle-btn {
@@ -1249,6 +1249,10 @@
     }
     #muteBtn.muted {
       --i: url("data:image/svg+xml,<svg class=%22lucide lucide-volume-x%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z%22 /> <path d=%22m16.5 14.5 5-5%22 /> <path d=%22m16.5 9.5 5 5%22 /> </svg>");
+    }
+    /* mic that hears someone: Lucide's mic with sound arriving from the side */
+    #autoMicBtn {
+      --i: url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M15.5 19v3%22 /> <path d=%22M22 10v2.5a6.5 6.5 0 0 1-13 0V10%22 /> <rect x=%2212.75%22 y=%222%22 width=%225.5%22 height=%2213%22 rx=%222.75%22 /> <path d=%22M5.5 6v7%22 /> <path d=%22M2 8v3%22 /> </svg>");
     }
     #openSettingsBtn {
       --i: url("data:image/svg+xml,<svg class=%22lucide lucide-sliders-horizontal%22 xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 > <path d=%22M10 5H3%22 /> <path d=%22M12 19H3%22 /> <path d=%22M14 3v4%22 /> <path d=%22M16 17v4%22 /> <path d=%22M21 12h-9%22 /> <path d=%22M21 19h-5%22 /> <path d=%22M21 5h-7%22 /> <path d=%22M8 10v4%22 /> <path d=%22M8 12H3%22 /> </svg>");
@@ -1490,6 +1494,12 @@
       background: #d6338a;
     }
     .dock-actions .active-danger::after {
+      background: #fff;
+    }
+    .dock-actions .active::before {
+      background: var(--primary);
+    }
+    .dock-actions .active::after {
       background: #fff;
     }
     .dock-actions .muted::before {
@@ -2053,6 +2063,7 @@
         <div class="dock-actions">
           <button id="logoutBtn" data-ic type="button" class="toggle-btn">ออกห้อง</button>
           <button id="openSettingsBtn" data-ic type="button" class="toggle-btn" aria-haspopup="dialog">ตั้งค่า</button>
+          <button id="autoMicBtn" data-ic type="button" class="toggle-btn" aria-pressed="false">ไมค์ออโต้: ปิด</button>
           <button id="muteBtn" data-ic type="button" class="toggle-btn">ลำโพง: เปิด</button>
         </div>
         <!-- Tapping the mic does this now; the voice code still updates this button -->
@@ -2198,6 +2209,8 @@
       const WAKE_SILENCE_RMS = 0.018;     // Speech activity threshold for 10s silence timer
       const MIC_TAP_MS = 300;             // A shorter press on the mic opens it hands-free; a longer one is hold-to-talk
       const WAKE_SILENCE_TIMEOUT_MS = 10000; // Auto turn off mic after 10s of silence
+      const AUTO_MIC_TICK_MS = 150;       // How often to check whether someone in the room is speaking
+      const AUTO_MIC_VOICE_LEVEL = 0.01;  // Received voices are noise-gated, so silence arrives as about 0
       const CMD_MIC_ON = 'ServTalk turn on the microphone';
       const CMD_MIC_OFF = 'ServTalk turn off the microphone';
       const CALIBRATE_REPEATS = 3;
@@ -2274,6 +2287,13 @@
       let isTalking = false;
       let isMicLocked = false;
       let isVoiceActivated = false;
+      let isAutoMicOn = false;            // The user pressed the auto mic button in this room
+      let isAutoOpened = false;           // The mic is open because someone spoke, not because the user tapped
+      let isAutoMicSnoozed = false;       // The user closed the mic: wait for the room to go quiet first
+      let autoMicTimer = null;
+      let roomVoiceAt = 0;                // When someone else was last heard
+      let peerVoiceTicks = 0;
+      let relayVoiceArrived = false;
       let isWakeWordEnabled = false;
       let isWakeListening = false;
       let voiceModel = null;              // The user's own recordings of the two commands
@@ -2425,6 +2445,7 @@
       const pttLabel = document.getElementById('pttLabel');
       const lockMicBtn = document.getElementById('lockMicBtn');
       const wakeWordBtn = document.getElementById('wakeWordBtn');
+      const autoMicBtn = document.getElementById('autoMicBtn');
       const muteBtn = document.getElementById('muteBtn');
       const antiEchoBtn = document.getElementById('antiEchoBtn');
       const loopbackBtn = document.getElementById('loopbackBtn');
@@ -3437,6 +3458,7 @@
 
       function exitVoiceRoom() {
         stopWaveVisualizer();
+        setAutoMic(false);
         if (calibration) closeCalibration();
         stopWakeWordListener();
         stopTalking();
@@ -3592,7 +3614,7 @@
 
       // Closing an unused mic saves battery and lets Bluetooth headsets return to full quality
       function releaseIdleMic() {
-        if (!isTalking && !isMicStarting && !isWakeListening && !micOpening) closeMicStream();
+        if (!isTalking && !isMicStarting && !isWakeListening && !micOpening && !isAutoMicOn) closeMicStream();
       }
 
       function onUtterance(samples) {
@@ -3705,6 +3727,7 @@
       async function onVoiceCloseMicTriggered() {
         if (!inRoom || !isTalking) return;
         addLog('ได้ยินคำสั่ง "' + CMD_MIC_OFF + '" → ปิดไมค์แล้ว');
+        snoozeAutoMic();
         stopTalking();
         await playDoubleBeep(880, 520);
       }
@@ -3762,6 +3785,138 @@
           clearInterval(silenceCheckTimer);
           silenceCheckTimer = null;
         }
+      }
+
+      // ==================== Auto Mic: opens this user's mic when someone else in the room speaks ====================
+      function setAutoMic(on) {
+        if (on === isAutoMicOn) return;
+        isAutoMicOn = on;
+        isAutoMicSnoozed = false;
+        peerVoiceTicks = 0;
+        relayVoiceArrived = false;
+        clearInterval(autoMicTimer);
+        autoMicTimer = on ? setInterval(checkRoomVoice, AUTO_MIC_TICK_MS) : null;
+        autoMicBtn.classList.toggle('active', on);
+        autoMicBtn.setAttribute('aria-pressed', String(on));
+        autoMicBtn.textContent = 'ไมค์ออโต้: ' + (on ? 'เปิด' : 'ปิด');
+        if (!on) {
+          if (isAutoOpened && isTalking) {
+            stopTalking();
+          } else if (isAutoOpened) { // Still opening: startTalking sees this and stops
+            talkWanted = false;
+            resetTalkMode();
+          }
+          setTimeout(releaseIdleMic, 250); // After stopTalking has let go of the mic
+        }
+        updateSpeakingUI();
+      }
+
+      // The press is the user's permission, so the browser's own mic prompt appears now and not
+      // in the middle of someone's sentence. The mic then stays ready but switched off.
+      async function handleAutoMicPress() {
+        if (isAutoMicOn) {
+          setAutoMic(false);
+          addLog('ปิดโหมดไมค์ออโต้');
+          return;
+        }
+        ensureAudioContext();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showMicHelp('', '');
+          return;
+        }
+        autoMicBtn.disabled = true;
+        const pressedRoom = roomId;
+        try {
+          if (navigator.audioSession) {
+            try { navigator.audioSession.type = 'play-and-record'; } catch (e) {}
+          }
+          if (!isMicStreamUsable()) await openMicStream();
+          if (!inRoom || roomId !== pressedRoom) {
+            releaseIdleMic();
+            return;
+          }
+          if (!isTalking && !isMicStarting) pauseMic();
+          setAutoMic(true);
+          addLog('เปิดโหมดไมค์ออโต้: ไมค์ของคุณจะเปิดเองเมื่อมีคนในห้องพูด');
+        } catch (err) {
+          const detail = (err && err.name ? err.name + ': ' : '') + (err && err.message ? err.message : err);
+          addLog('ไม่สามารถเปิดไมค์ (' + detail + ')');
+          showMicHelp((err && err.name) || 'Error', detail);
+        } finally {
+          autoMicBtn.disabled = false;
+        }
+      }
+
+      // Listens to the voice itself. The server's "speaking" flag only means that a mic is open,
+      // so auto-opened mics would keep opening each other.
+      function isPeerVoiceHeard() {
+        let heard = false;
+        Object.keys(peers).forEach(function (pid) {
+          const p = peers[pid];
+          if (!p.connected) return;
+          p.pc.getReceivers().forEach(function (receiver) {
+            const src = receiver.getSynchronizationSources ? receiver.getSynchronizationSources()[0] : null;
+            if (!src) return;
+            const isFresh = src.rtpTimestamp !== p.lastRtpTimestamp; // The last level stays after packets stop
+            p.lastRtpTimestamp = src.rtpTimestamp;
+            if (isFresh && src.audioLevel >= AUTO_MIC_VOICE_LEVEL) heard = true;
+          });
+        });
+        return heard;
+      }
+
+      function noteRelayVoice(chunk) {
+        if (!isAutoMicOn || chunk.senderId === clientId) return;
+        const samples = decodeUlawBase64ToFloat32(chunk.ulawBase64);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+        // The last chunk of a turn is sent even when it is silent
+        if (samples.length && Math.sqrt(sum / samples.length) >= AUTO_MIC_VOICE_LEVEL) relayVoiceArrived = true;
+      }
+
+      function checkRoomVoice() {
+        const now = Date.now();
+        peerVoiceTicks = isPeerVoiceHeard() ? peerVoiceTicks + 1 : 0;
+        const spoke = peerVoiceTicks >= 2 || relayVoiceArrived; // Two in a row: a click is not a voice
+        relayVoiceArrived = false;
+        const isPlaying = Object.keys(activeReceivers).some(function (id) { return id !== clientId; });
+        if (spoke || isPlaying) roomVoiceAt = now;
+
+        if (isAutoMicSnoozed && now - roomVoiceAt >= WAKE_SILENCE_TIMEOUT_MS) {
+          isAutoMicSnoozed = false;
+          updateSpeakingUI();
+        }
+        if (isTalking) {
+          if (isAutoOpened && roomVoiceAt === now) {
+            const wasCountingDown = now - lastVoiceDetectedAt >= 2000;
+            lastVoiceDetectedAt = now; // The conversation is still going
+            if (wasCountingDown) updateSpeakingUI();
+          }
+          return;
+        }
+        if (spoke && !isAutoMicSnoozed && !isMicStarting && !isSpeakingPrompt && !calibration) autoOpenMic();
+      }
+
+      async function autoOpenMic() {
+        isAutoOpened = true;
+        isVoiceActivated = true;
+        isMicLocked = true;
+        lockMicBtn.classList.add('active-danger');
+        lockMicBtn.textContent = 'ปิดไมค์';
+        addLog('มีคนในห้องพูด → เปิดไมค์ให้อัตโนมัติ');
+        await startTalking();
+        if (isTalking) {
+          if (isAutoOpened) startSilenceAutoOffMonitor();
+        } else if (isAutoMicOn && !document.hidden) {
+          setAutoMic(false); // The mic would not open: startTalking has shown why, so don't keep trying
+        }
+      }
+
+      // Closing the mic by hand wins over auto mic until the room has been quiet for 10 seconds
+      function snoozeAutoMic() {
+        if (!isAutoMicOn) return;
+        isAutoMicSnoozed = true;
+        roomVoiceAt = Date.now();
       }
 
       // ==================== Complex Multi-Ribbon Holographic Soundwave (Under Mic) ====================
@@ -4704,7 +4859,11 @@
         } else {
           pttWrap.classList.remove('talking', 'receiving');
           speakingStatus.className = 'speaking-status';
-          speakingStatus.textContent = isWakeWordEnabled
+          speakingStatus.textContent = isAutoMicOn
+            ? (isAutoMicSnoozed
+              ? 'คุณปิดไมค์ไว้ จะเปิดเองอีกครั้งหลังห้องเงียบ 10 วิ'
+              : 'ไมค์จะเปิดเองเมื่อมีคนในห้องพูด')
+            : isWakeWordEnabled
             ? 'พูด "' + CMD_MIC_ON + '" เพื่อเปิดไมค์ หรือแตะปุ่มไมค์'
             : 'แตะไมค์เพื่อเปิด หรือกดค้างไว้ขณะพูด';
           pttLabel.textContent = 'แตะเพื่อเปิดไมค์';
@@ -4813,6 +4972,7 @@
       function resetTalkMode() {
         isMicLocked = false;
         isVoiceActivated = false;
+        isAutoOpened = false;
         lockMicBtn.classList.remove('active-danger');
         lockMicBtn.textContent = 'ล็อกไมค์';
       }
@@ -5113,7 +5273,11 @@
             }
 
             // Reset 10-second silence timer whenever user speech is detected
-            if (isVoiceActivated && rms >= Math.max(WAKE_SILENCE_RMS, getNoiseGateThreshold())) {
+            // An auto-opened mic follows the gate, so steady noise cannot hold it open
+            const userSpoke = isAutoOpened && gatePct > 0
+              ? gateOpen
+              : rms >= Math.max(WAKE_SILENCE_RMS, getNoiseGateThreshold());
+            if (isVoiceActivated && userSpoke) {
               const wasCountingDown = (nowMs - lastVoiceDetectedAt >= 2000);
               lastVoiceDetectedAt = nowMs;
               if (wasCountingDown) updateSpeakingUI();
@@ -5182,6 +5346,7 @@
         isTalking = false;
         isMicLocked = false;
         isVoiceActivated = false;
+        isAutoOpened = false;
         lockMicBtn.classList.remove('active-danger');
         lockMicBtn.textContent = 'ล็อกไมค์';
 
@@ -5443,6 +5608,7 @@
 
           if (Array.isArray(res.chunks) && res.chunks.length > 0) {
             lastActivityAt = Date.now();
+            res.chunks.forEach(noteRelayVoice);
             res.chunks.forEach(playIncomingChunk);
           }
 
@@ -5573,6 +5739,7 @@
       pttBtn.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         if (isMicLocked && isTalking) {
+          snoozeAutoMic();
           stopTalking();
           return;
         }
@@ -5586,6 +5753,7 @@
       // One tap opens the mic and leaves it open; the next tap closes it (see pointerdown above)
       function keepMicOpen() {
         isVoiceActivated = false;
+        isAutoOpened = false;
         isMicLocked = true;
         lockMicBtn.classList.add('active-danger');
         lockMicBtn.textContent = 'ปิดไมค์';
@@ -5666,6 +5834,8 @@
       byCalibrateId('RestartBtn').addEventListener('click', openCalibration);
       byCalibrateId('DeleteBtn').addEventListener('click', deleteVoiceProfile);
       byCalibrateId('CloseBtn').addEventListener('click', closeCalibration);
+
+      autoMicBtn.addEventListener('click', handleAutoMicPress);
 
       muteBtn.addEventListener('click', function () {
         ensureAudioContext();
