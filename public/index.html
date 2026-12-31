@@ -2160,6 +2160,7 @@
       // Browsers embedded in chat/social apps can refuse the microphone without ever asking the user.
       const UA = navigator.userAgent || '';
       const IS_ANDROID = /Android/i.test(UA);
+      const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
       const IS_LINE = /\bLine\/\d/i.test(UA);
       const IS_IN_APP_BROWSER = IS_LINE ||
         /FBAN|FBAV|FB_IAB|Instagram|KAKAOTALK|MicroMessenger|BytedanceWebview|musical_ly/i.test(UA) ||
@@ -2310,6 +2311,8 @@
       let micDeviceKey = '';
       let micRecoveryTimer = null;
       let isRecoveringMic = false;
+      let isMicStale = false;             // iOS: a headset came or went; move to it at the next tap
+      let micNeedsTap = false;            // iOS: the system took the mic and only a tap can bring it back
       let denoiserReady = null;           // Promise of the compiled voice isolation module
       let micDenoise = null;
       let voiceProbability = 0;           // 0..1, how sure the denoiser is that this is speech
@@ -3464,6 +3467,7 @@
         if (calibration) closeCalibration();
         stopWakeWordListener();
         stopTalking();
+        setTimeout(releaseIdleMic, 250);
         if (pollTimer) {
           clearTimeout(pollTimer);
           pollTimer = null;
@@ -3616,7 +3620,10 @@
 
       // Closing an unused mic saves battery and lets Bluetooth headsets return to full quality
       function releaseIdleMic() {
-        if (!isTalking && !isMicStarting && !isWakeListening && !micOpening && !isAutoMicOn) closeMicStream();
+        if (isTalking || isMicStarting || isWakeListening || micOpening || isAutoMicOn) return;
+        // iOS may ask for permission each time the mic is opened again, so there it stays open but off until the user leaves
+        if (IS_IOS && inRoom && isMicStreamUsable()) pauseMic();
+        else closeMicStream();
       }
 
       function onUtterance(samples) {
@@ -3939,6 +3946,14 @@
       }
 
       async function autoOpenMic() {
+        if (IS_IOS && !isMicStreamUsable()) {
+          if (!micNeedsTap) {
+            micNeedsTap = true;
+            addLog('iPhone พักไมค์ไว้ แตะไมค์หนึ่งครั้งเพื่อเปิดใหม่');
+            updateSpeakingUI();
+          }
+          return;
+        }
         isAutoOpened = true;
         isVoiceActivated = true;
         isMicLocked = true;
@@ -4901,7 +4916,9 @@
         } else {
           pttWrap.classList.remove('talking', 'receiving');
           speakingStatus.className = 'speaking-status';
-          speakingStatus.textContent = isAutoMicOn
+          speakingStatus.textContent = micNeedsTap
+            ? 'iPhone พักไมค์ไว้ แตะไมค์หนึ่งครั้งเพื่อใช้ต่อ'
+            : isAutoMicOn
             ? (isAutoMicSnoozed
               ? 'คุณปิดไมค์ไว้ จะเปิดเองอีกครั้งเมื่อมีคนพูดรอบใหม่'
               : 'ไมค์จะเปิดเองเมื่อมีคนในห้องพูด')
@@ -5071,7 +5088,7 @@
       function closeMicStream() {
         if (!micStream) return;
         micStream.getTracks().forEach(function (t) {
-          t.onended = t.onmute = null;
+          t.onended = t.onmute = t.onunmute = null;
           t.stop();
         });
         micStream = null;
@@ -5107,8 +5124,15 @@
           }
         });
         const track = micStream.getAudioTracks()[0];
+        isMicStale = false;
+        micNeedsTap = false;
         track.onended = function () { scheduleMicRecovery(300); };
-        track.onmute = function () { scheduleMicRecovery(1200); };
+        track.onmute = function () { scheduleMicRecovery(IS_IOS ? 2500 : 1200); };
+        track.onunmute = function () {
+          if (!micNeedsTap) return;
+          micNeedsTap = false;
+          updateSpeakingUI();
+        };
         micDeviceKey = await listAudioInputs();
       }
 
@@ -5118,8 +5142,35 @@
         micRecoveryTimer = setTimeout(recoverMic, delayMs);
       }
 
+      // iOS moves an open mic between headset and phone by itself, and gives it back after a call or a locked
+      // screen. Opening it again without a tap makes iOS ask for permission in the middle of a talk, and one
+      // "Cancel" there blocks every later request that does not come from a tap.
+      async function checkMicOnIos() {
+        const track = micStream.getAudioTracks()[0];
+        if (track && track.readyState === 'live' && !track.muted) {
+          const inputs = await listAudioInputs();
+          if (inputs !== micDeviceKey) isMicStale = true;
+          return;
+        }
+        if (document.hidden) return; // Looked at again when the user comes back
+        if (isTalking) {
+          stopTalking();
+          addLog('iPhone พักไมค์ไว้ แตะไมค์หนึ่งครั้งเพื่อเปิดใหม่');
+        }
+        if (!track || track.readyState !== 'live') {
+          if (isWakeListening) stopWakeWordListener();
+          closeMicStream();
+        }
+        micNeedsTap = true;
+        updateSpeakingUI();
+      }
+
       async function recoverMic() {
         if (isRecoveringMic || !micStream) return;
+        if (IS_IOS) {
+          checkMicOnIos();
+          return;
+        }
         isRecoveringMic = true;
         try {
           const devicesChanged = (await listAudioInputs()) !== micDeviceKey;
@@ -5144,7 +5195,8 @@
           updateAllPeerTracks();
           addLog('สลับไปใช้ไมค์ที่เชื่อมต่ออยู่แล้ว');
         } catch (err) {
-          addLog('ไมค์หลุด กรุณาปิดแล้วเปิดไมค์ใหม่');
+          stopTalking(); // No mic is left: do not show it as open
+          addLog('ไมค์หลุด แตะไมค์เพื่อเปิดใหม่');
         } finally {
           isRecoveringMic = false;
         }
@@ -5169,7 +5221,7 @@
           if (navigator.audioSession) {
             try { navigator.audioSession.type = 'play-and-record'; } catch (e) {}
           }
-          if (!isMicStreamUsable()) await openMicStream();
+          if (!isMicStreamUsable() || (isMicStale && !isVoiceActivated)) await openMicStream();
           micStream.getAudioTracks().forEach(function (t) { t.enabled = true; });
 
           const ctx = ensureAudioContext();
@@ -5800,7 +5852,20 @@
         }
         try { pttBtn.setPointerCapture(e.pointerId); } catch (err) {}
         micPressedAt = Date.now();
+        // iOS counts a tap only when the finger lifts, so a new mic is asked for in touchend below
+        opensMicOnLift = IS_IOS && (!isMicStreamUsable() || isMicStale);
+        if (!opensMicOnLift) startTalking();
+      });
+
+      let opensMicOnLift = false;
+      pttBtn.addEventListener('touchend', function () {
+        if (!opensMicOnLift) return;
+        opensMicOnLift = false;
+        if (!inRoom || isTalking || isMicStarting) return;
+        const wasTap = Date.now() - micPressedAt < MIC_TAP_MS;
         startTalking();
+        if (wasTap) keepMicOpen();
+        else talkWanted = false; // Held: the mic is now ready for the next hold
       });
 
       let micPressedAt = 0;
